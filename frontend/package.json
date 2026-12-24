@@ -1,0 +1,49 @@
+{
+  "name": "pr6-main-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "demo": "vite build --config vite.demo.config.ts --mode demo",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "lint": "eslint src tests",
+    "test": "vitest run",
+    "test:e2e": "npm run demo && playwright test",
+    "verify": "npm run check:format && npm run lint && npm run test && npm run build && npm run test:e2e",
+    "typecheck": "vue-tsc --noEmit",
+    "format": "prettier --write src tests *.config.* index.html tsconfig.json",
+    "check:format": "prettier --check src tests *.config.* index.html tsconfig.json"
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "^2.3.2",
+    "@fortawesome/fontawesome-svg-core": "^6.7.2",
+    "@fortawesome/free-solid-svg-icons": "^6.7.2",
+    "@fortawesome/vue-fontawesome": "^3.1.3",
+    "axios": "^1.13.4",
+    "element-plus": "^2.13.1",
+    "pinia": "^3.0.4",
+    "vue": "^3.5.48",
+    "vue-router": "^4.6.4",
+    "zod": "^4.3.5"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "^1.58.0",
+    "@types/node": "^24.0.0",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "eslint": "10.1.0",
+    "eslint-plugin-vue": "^10.7.0",
+    "prettier": "^3.8.0",
+    "sass": "^1.97.3",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.54.0",
+    "vite": "^8.0.0",
+    "vitest": "^4.0.0",
+    "vue-tsc": "3.2.5"
+  }
+}
