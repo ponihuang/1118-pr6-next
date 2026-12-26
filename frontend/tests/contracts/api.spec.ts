@@ -82,7 +82,14 @@ it.each(operations)(
     if (json) validate(json.schema, data)
     const url = new URL(config.url, 'http://localhost')
     for (const [k, v] of Object.entries(config.params ?? {})) url.searchParams.set(k, String(v))
-    const result = createFixture().respond(config.method, url.href, data)
+    const { respond } = createFixture()
+    if (operationId === 'getOwnQr' || operationId === 'confirmOtpEnrollment')
+      expect(
+        respond('POST', '/api/v1/me/otp/enrollments', { password: crypto.randomUUID() }).status,
+      ).toBe(201)
+    if (operationId === 'getDomainCheck')
+      expect(respond('POST', '/api/v1/domains/checks').status).toBe(202)
+    const result = respond(config.method, url.href, data)
     expect(result.status).toBeGreaterThanOrEqual(200)
     expect(result.status).toBeLessThan(300)
     const response = responses[result.status]
@@ -120,4 +127,46 @@ it('白名單允許 IPv6，拒絕空白刪除與重複的識別碼', () => {
   const remove = ajv.compile({ components: spec.components, $ref: '#/components/schemas/RemoveIps' })
   expect(remove({ ids: [] })).toBe(false)
   expect(remove({ ids: ['1', '1'] })).toBe(false)
+})
+
+it('待確認綁定限本人使用，重取、確認或登出後舊編號立即失效', () => {
+  const { respond, state } = createFixture()
+  const url = '/api/v1/me/otp/enrollments'
+  const start = (currentOtp?: string) =>
+    respond('POST', url, { password: crypto.randomUUID(), currentOtp })
+  const finish = (id: number, otp: string) =>
+    respond('POST', url + '/enrollment-' + id + '/confirm', { otp })
+  const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 100000).padStart(6, '0')
+  expect(start().status).toBe(201)
+  expect(start().status).toBe(201)
+  expect(finish(1, code).status).toBe(410)
+  state.username = 'mia.lin'
+  expect(finish(2, code).status).toBe(410)
+  state.username = 'alex.chen'
+  expect(finish(2, code.slice(1)).status).toBe(422)
+  expect(state.users[0]?.otpBound).toBe(false)
+  expect(finish(2, code).status).toBe(204)
+  expect(finish(2, code).status).toBe(410)
+  expect(start().status).toBe(422)
+  expect(start(code).status).toBe(201)
+  respond('DELETE', '/api/v1/auth/session')
+  state.signedIn = true
+  expect(finish(3, code).status).toBe(410)
+  expect(state.bindingRevision).toBe(1)
+  expect(JSON.stringify(state.calls)).not.toMatch(/password|currentOtp|"otp"/i)
+})
+
+it('缺少站台、未知站台、唯讀及已鎖定的時區皆不得寫入', () => {
+  const { respond, state } = createFixture()
+  const path = '/api/v1/settings/site'
+  const site = state.sites[0]!
+  site.timeZoneLocked = true
+  for (const siteId of [undefined, 'unknown', 'main']) {
+    expect(respond('PATCH', path, { siteId, timeZone: '1' }).status).toBeGreaterThanOrEqual(400)
+  }
+  state.readOnly = true
+  expect(respond('PATCH', '/api/v1/settings/frontend', { siteId: 'main', disabled: true }).status).toBe(
+    403,
+  )
+  expect(site).toMatchObject({ disabled: false, timeZone: '2' })
 })

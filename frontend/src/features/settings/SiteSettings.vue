@@ -24,76 +24,101 @@ const {
   loading: readingSites,
   error: siteError,
 } = useResource(loadSites)
+const selected = ref<string>()
+const current = computed(() => sites.value?.find((row) => row.siteId === selected.value))
+const single = computed(() => sites.value?.length === 1)
 const {
-  data: settings,
+  data,
   refresh: readSettings,
-  loading: readingSettings,
+  loading,
   error: settingsError,
-} = useResource(systemSettings)
+} = useResource(async (signal) => {
+  if (current.value) return systemSettings(current.value.siteId, signal)
+})
+const settings = computed(() => {
+  if (
+    loading.value ||
+    settingsError.value ||
+    !current.value ||
+    data.value?.siteId !== current.value.siteId
+  )
+    return
+  return data.value
+})
 const { save: saveSite, saving: writingSite, error: saveSiteError } = useSave()
 const { save, saving, error } = useSave()
-const selected = ref<number>()
-const current = computed(() =>
-  selected.value === undefined ? undefined : sites.value?.[selected.value],
-)
-const title = computed(() => current.value?.name || '当前站台')
-const single = computed(() => sites.value?.length === 1)
-const disabled = ref('')
-const zone = ref('')
+const confirming = ref(false)
+const busy = computed(() => saving.value || writingSite.value || confirming.value)
+const draftDisabled = ref<boolean>()
+const disabled = computed({
+  get: () => draftDisabled.value ?? settings.value?.disabled ?? false,
+  set: (value: boolean) => {
+    draftDisabled.value = value
+  },
+})
+const draftZone = ref<string>()
+const zone = computed({
+  get: () => draftZone.value ?? settings.value?.timeZone ?? '',
+  set: (value: string) => {
+    draftZone.value = value
+  },
+})
 const newKey = ref('')
+
 watch(sites, (rows) => {
-  selected.value = rows?.length === 1 ? 0 : undefined
+  selected.value = rows?.length === 1 ? rows[0]?.siteId : undefined
 })
-watch(current, (row) => {
-  disabled.value = row?.is_disable ?? ''
+watch(selected, () => {
+  draftZone.value = undefined
+  newKey.value = error.value = saveSiteError.value = ''
+  draftDisabled.value = undefined
+  void readSettings()
 })
-watch(settings, (info) => {
-  zone.value = info?.zone ?? ''
-})
+
 async function saveState() {
-  if (!props.writable || !single.value || !current.value || writingSite.value || readingSites.value)
-    return
+  const site = settings.value
+  if (!props.writable || !site || busy.value) return
   const value = disabled.value
-  if (value !== '0' && value !== '1') return
-  if (value === current.value.is_disable) {
+  if (value === site.disabled) {
     ElMessage.info('前台停用参数未变更')
     return
   }
-  if (
-    !(await confirmAction(
-      '确定' + (value === '1' ? '关闭' : '开启') + '「' + title.value + '」的前台吗？',
-      '确认前台状态',
-    ))
-  )
-    return
-  if (await saveSite(() => updateSite(value), '保存成功')) await readSites()
+  const title = current.value?.name || site.siteId
+  confirming.value = true
+  try {
+    if (
+      !(await confirmAction(
+        '确定' + (value ? '关闭' : '开启') + '「' + title + '」的前台吗？',
+        '确认前台状态',
+      ))
+    )
+      return
+    if (settings.value !== site || !props.writable) return
+    if (await saveSite(() => updateSite(site.siteId, value), '保存成功')) {
+      // 前台開關與時區表單獨立，保留尚未送出的時區與密鑰。
+      data.value = { ...site, disabled: value }
+      draftDisabled.value = undefined
+    }
+  } finally {
+    confirming.value = false
+  }
 }
 async function submit() {
-  if (
-    siteError.value ||
-    readingSites.value ||
-    !props.writable ||
-    !single.value ||
-    !settings.value ||
-    saving.value ||
-    readingSettings.value
-  )
-    return
-  const selectedZone = timeZone.safeParse(zone.value)
+  const site = settings.value
+  if (!props.writable || !site || busy.value) return
+  const selectedZone = timeZone.safeParse(site.timeZoneLocked ? site.timeZone : zone.value)
   if (!selectedZone.success) {
     error.value = '请选择时区'
     return
   }
-  if (!settings.value.locked && zone.value === settings.value.zone && !newKey.value.trim()) {
+  const key = newKey.value.trim()
+  if (selectedZone.data === site.timeZone && !key) {
     ElMessage.info('设置未变更')
     return
   }
-  if (settings.value.locked && !newKey.value.trim()) {
-    error.value = '请输入机器人密钥'
-    return
-  }
-  if (await save(() => updateSettings(selectedZone.data, newKey.value.trim()), '保存成功')) {
+  if (await save(() => updateSettings(site.siteId, selectedZone.data, key), '保存成功')) {
     newKey.value = ''
+    draftZone.value = undefined
     await readSettings()
   }
 }
@@ -107,66 +132,78 @@ async function submit() {
         <fieldset>
           <div v-if="!single" class="form-row">
             <span>目前站台</span>
-            <ElSelect v-model="selected" aria-label="目前站台" placeholder="请选择站台">
+            <ElSelect v-model="selected" aria-label="目前站台" placeholder="请选择站台" :disabled="busy">
               <ElOption
-                v-for="(item, i) in sites"
-                :key="i"
-                :value="i"
-                :label="item.name || '站台 ' + (i + 1)"
+                v-for="item in sites"
+                :key="item.siteId"
+                :value="item.siteId"
+                :label="item.name || item.siteId"
               />
             </ElSelect>
           </div>
-          <p v-if="!single" class="field-note">当前接口无法指定写入站台，仅供查阅。</p>
-          <div class="form-row">
-            <span>前台停用参数</span>
-            <ElRadioGroup
-              v-model="disabled"
-              :disabled="!writable || !single || writingSite"
-              aria-label="前台停用参数"
-            >
-              <ElRadio value="0">开启</ElRadio>
-              <ElRadio value="1">关闭</ElRadio>
-            </ElRadioGroup>
-          </div>
-          <p v-if="saveSiteError" role="alert" class="form-error">{{ saveSiteError }}</p>
-          <div class="form-actions" v-if="writable && single">
-            <ElButton native-type="submit" class="pr6-button" type="primary" :loading="writingSite">
-              保存
-            </ElButton>
-          </div>
+          <LoadError v-if="settingsError" :message="settingsError" @retry="readSettings" />
+          <p v-else-if="loading" class="field-note">资料读取中…</p>
+          <template v-else-if="settings">
+            <div class="form-row">
+              <span>前台停用参数</span>
+              <ElRadioGroup v-model="disabled" :disabled="!writable || busy" aria-label="前台停用参数">
+                <ElRadio :value="false">开启</ElRadio>
+                <ElRadio :value="true">关闭</ElRadio>
+              </ElRadioGroup>
+            </div>
+            <p v-if="saveSiteError" role="alert" class="form-error">{{ saveSiteError }}</p>
+            <div class="form-actions" v-if="writable">
+              <ElButton
+                native-type="submit"
+                :disabled="busy"
+                class="pr6-button"
+                type="primary"
+                :loading="writingSite"
+              >
+                保存
+              </ElButton>
+            </div>
+          </template>
         </fieldset>
       </form>
     </ElCard>
-    <ElCard>
-      <LoadError v-if="settingsError" :message="settingsError" @retry="readSettings" />
-      <p v-else-if="readingSettings">资料读取中…</p>
-      <form v-else-if="settings" class="page-form" @submit.prevent="submit">
-        <fieldset :disabled="saving || !writable || !single || !!siteError || readingSites">
+    <ElCard v-if="settings">
+      <form class="page-form" @submit.prevent="submit">
+        <fieldset :disabled="busy || !writable">
           <div class="form-row">
             <span>时区</span>
             <ElSelect
               aria-label="时区"
               v-model="zone"
-              :disabled="
-                settings.locked || saving || !writable || !single || !!siteError || readingSites
-              "
+              :disabled="settings.timeZoneLocked || busy || !writable"
               placeholder="请选择时区"
             >
               <ElOption v-for="(label, i) in zones" :key="label" :label="label" :value="String(i + 1)" />
             </ElSelect>
           </div>
+          <div class="form-row">
+            <span>密钥状态</span>
+            <span>{{ settings.robotKeyConfigured ? '已设置' : '未设置' }}</span>
+          </div>
           <label v-if="writable">
             <span>机器人密钥</span>
             <ElInput
               v-model="newKey"
+              :disabled="busy"
               autocomplete="new-password"
               type="password"
               placeholder="请输入机器人密钥"
             />
           </label>
           <p v-if="error" role="alert" class="form-error">{{ error }}</p>
-          <div class="form-actions" v-if="writable && single">
-            <ElButton native-type="submit" class="pr6-button" type="primary" :loading="saving">
+          <div class="form-actions" v-if="writable">
+            <ElButton
+              native-type="submit"
+              :disabled="busy"
+              class="pr6-button"
+              type="primary"
+              :loading="saving"
+            >
               保存
             </ElButton>
           </div>

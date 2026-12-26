@@ -58,11 +58,11 @@ test('来源 IP、登录、强制改密、首页告警与个人菜单', async ({
   expect(data.calls.filter((c) => c.operation === 'changeSuperPassword')).toHaveLength(1)
 })
 
-test('网站前台开关与时区独立保存，多站没有站台参数时禁止写入', async ({ page }) => {
+test('單站前台開關與時區獨立儲存，密鑰只顯示狀態', async ({ page }) => {
   const data = await attachBackend(page)
   await page.goto('/param_setup')
   await expect(page.locator('.page-form fieldset > :is(label,.form-row) > span:first-child')).toHaveText(
-    ['前台停用参数', '时区', '机器人密钥'],
+    ['前台停用参数', '时区', '密钥状态', '机器人密钥'],
   )
   const key = page.getByPlaceholder('请输入机器人密钥')
   await expect(key).toHaveValue('')
@@ -71,25 +71,172 @@ test('网站前台开关与时区独立保存，多站没有站台参数时禁�
   await shot(page, 'settings')
   await button(page, '保存').last().click()
   await expect(page.getByText('设置未变更')).toBeVisible()
-  expect(data.zoneLocked).toBe(false)
+  expect(data.sites[0]?.timeZoneLocked).toBe(false)
   await page.getByText('关闭', { exact: true }).click()
   await button(page, '保存').first().click()
   await page.getByRole('dialog').getByRole('button', { name: '确定' }).click()
-  await expect.poll(() => data.front).toBe(true)
+  await expect.poll(() => data.sites[0]?.disabled).toBe(true)
   expect(data.calls.filter((c) => c.operation === 'updateSiteSettings')).toHaveLength(0)
   await page.locator('.page-form .el-select').click()
   await page.getByRole('option', { name: '越南时间' }).click()
   await button(page, '保存').last().click()
-  await expect.poll(() => data.zone).toBe('4')
+  await expect.poll(() => data.sites[0]?.timeZone).toBe('4')
   await expect(page.locator('.page-form .el-select__wrapper')).toHaveClass(/is-disabled/)
   expect(data.calls.find((c) => c.operation === 'updateSiteSettings')).toEqual({
     operation: 'updateSiteSettings',
+    siteId: 'main',
     timeZone: '4',
   })
-  data.sites = 2
-  await page.reload()
-  await expect(page.getByText('当前接口无法指定写入站台', { exact: false })).toBeVisible()
+  await expect(page.getByText('已设置', { exact: true })).toBeVisible()
+})
+
+test('多站先選站台，切換清空密鑰，讀寫依 siteId 隔離', async ({ page }) => {
+  const data = await attachBackend(page)
+  data.sites.push({
+    siteId: 'branch',
+    name: '分站',
+    disabled: true,
+    timeZone: '3',
+    timeZoneLocked: true,
+    robotKeyConfigured: false,
+  })
+  await page.goto('/param_setup')
+  const pick = async (name: string) => {
+    await page.locator('.page-form .el-select').first().click()
+    await page.getByRole('option', { name, exact: true }).click()
+  }
+  const key = page.getByPlaceholder('请输入机器人密钥')
+  await expect(page.getByText('请选择站台')).toBeVisible()
   await expect(button(page, '保存')).toHaveCount(0)
+  expect(data.calls.filter((c) => c.operation === 'getSiteSettings')).toHaveLength(0)
+  await pick('主站')
+  await expect(page.getByText('已设置', { exact: true })).toBeVisible()
+  await key.fill(crypto.randomUUID())
+  await pick('分站')
+  await expect(page.getByText('未设置', { exact: true })).toBeVisible()
+  await expect(key).toHaveValue('')
+  await expect(page.locator('.page-form').getByText('巴西时间')).toBeVisible()
+  await expect(page.locator('.page-form .el-select__wrapper').last()).toHaveClass(/is-disabled/)
+  await page.getByText('开启', { exact: true }).click()
+  await button(page, '保存').first().click()
+  await expect(page.getByRole('dialog')).toContainText('分站')
+  await page.getByRole('dialog').getByRole('button', { name: '确定' }).click()
+  await expect.poll(() => data.sites[1]?.disabled).toBe(false)
+  await key.fill(crypto.randomUUID())
+  await button(page, '保存').last().click()
+  await expect(page.getByText('已设置', { exact: true })).toBeVisible()
+  await expect(key).toHaveValue('')
+  expect(data.sites[0]).toMatchObject({ timeZone: '2', timeZoneLocked: false })
+  expect(
+    data.calls.filter((c) => c.operation === 'updateSiteSettings' || c.operation === 'updateFrontend'),
+  ).toEqual([
+    { operation: 'updateFrontend', siteId: 'branch', disabled: false },
+    { operation: 'updateSiteSettings', siteId: 'branch', timeZone: '3' },
+  ])
+  data.failOnce = 'getSiteSettings'
+  await pick('主站')
+  await expect(button(page, '重试')).toBeVisible()
+  await expect(button(page, '保存')).toHaveCount(0)
+  await button(page, '重试').click()
+  await expect(page.locator('.page-form').getByText('北京时间')).toBeVisible()
+  data.readOnly = true
+  await page.reload()
+  await pick('分站')
+  await expect(page.getByText('已设置', { exact: true })).toBeVisible()
+  await expect(button(page, '保存')).toHaveCount(0)
+  await expect(key).toHaveCount(0)
+})
+
+test('站台快速切換會中止舊查詢，拒絕站台 ID 不符的回應', async ({ page }) => {
+  const state = await attachBackend(page)
+  state.sites.push({
+    siteId: 'second',
+    name: '分站',
+    disabled: true,
+    timeZone: '4',
+    timeZoneLocked: true,
+    robotKeyConfigured: false,
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/param_setup')
+  const pick = async (name: string) => {
+    await page.locator('.page-form .el-select').first().click()
+    await page.getByRole('option', { name, exact: true }).click()
+  }
+  const path = '**/api/v1/settings/site?siteId=main'
+  await page.route(
+    path,
+    (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            siteId: 'second',
+            disabled: true,
+            timeZone: '4',
+            timeZoneLocked: true,
+            robotKeyConfigured: false,
+          },
+        },
+      }),
+    { times: 1 },
+  )
+  await pick('主站')
+  await expect(page.getByText('站台资料不符', { exact: false })).toBeVisible()
+  await expect(button(page, '保存')).toHaveCount(0)
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(
+    path,
+    async (route) => {
+      await pending
+      await route.fallback()
+    },
+    { times: 1 },
+  )
+  const started = page.waitForRequest(path)
+  const cancelled = page.waitForEvent('requestfailed', (req) =>
+    req.url().endsWith('/settings/site?siteId=main'),
+  )
+  await button(page, '重试').click()
+  await started
+  try {
+    await pick('分站')
+    await cancelled
+    await expect(page.locator('.page-form').getByText('越南时间')).toBeVisible()
+  } finally {
+    release()
+  }
+  await expect(page.getByText('未设置', { exact: true })).toBeVisible()
+})
+
+test('域名檢測進度失敗只重試查詢，完成才刷新清單', async ({ page }) => {
+  const state = await attachBackend(page)
+  await page.goto('/domain_setup')
+  state.failOnce = 'getDomainCheck'
+  await button(page, '检测全部域名').click()
+  await expect(page.getByText('排队中 0 / 4')).toBeVisible()
+  await expect(button(page, '检测中…')).toBeDisabled()
+  await expect(button(page, '新增')).toBeDisabled()
+  await expect(page.getByText('测试保存失败')).toBeVisible()
+  await button(page, '继续查询进度').click()
+  await expect(page.getByText('检测中 2 / 4')).toBeVisible()
+  expect(state.calls.filter((c) => c.operation === 'listDomains')).toHaveLength(1)
+  await expect(page.getByText('正常', { exact: true })).toHaveCount(4)
+  expect(state.calls.filter((c) => c.operation === 'listDomains')).toHaveLength(2)
+  expect(state.calls.filter((c) => c.operation === 'checkDomains')).toHaveLength(1)
+  state.failCheck = true
+  await button(page, '检测全部域名').click()
+  await expect(page.getByText('域名检测失败，请重新检测')).toBeVisible()
+  expect(state.calls.filter((c) => c.operation === 'listDomains')).toHaveLength(2)
+  await button(page, '检测全部域名').click()
+  await expect(page.getByText('排队中 0 / 4')).toBeVisible()
+  await page.getByRole('link', { name: '网站设置', exact: true }).click()
+  await expect(page.locator('.page-form').getByText('北京时间')).toBeVisible()
+  const count = state.calls.filter((c) => c.operation === 'getDomainCheck').length
+  await page.waitForTimeout(1200)
+  expect(state.calls.filter((c) => c.operation === 'getDomainCheck')).toHaveLength(count)
 })
 
 test('唯讀帳號能檢視白名單及域名，沒有寫入操作', async ({ page }) => {

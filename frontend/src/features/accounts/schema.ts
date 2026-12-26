@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { command, nonEmpty, id, pageFields } from '@/shared/api/command'
 
+export const otpCode = z.string().regex(/^[0-9]{6}$/)
+export const enrollment = z.object({ id, expiresAt: z.iso.datetime({ offset: true }) })
 export const commands = {
   list: command('listAccounts', pageFields),
   create: command('createAccount', {
@@ -18,7 +20,9 @@ export const commands = {
     otpEnabled: z.boolean(),
   }),
   remove: command('deleteAccount', { id }),
-  qr: command('getOwnQr', {}),
+  begin: command('beginOtpEnrollment', { password: nonEmpty, currentOtp: otpCode.optional() }),
+  qr: command('getOwnQr', { enrollmentId: id }),
+  confirm: command('confirmOtpEnrollment', { enrollmentId: id, otp: otpCode }),
 }
 export const qrResult = z.object({ image: nonEmpty })
 
@@ -37,6 +41,7 @@ export const accountRow = z
     updatedAt: optionalText,
     active: z.boolean(),
     otpEnabled: z.boolean(),
+    otpBound: z.boolean(),
     robot: z.boolean(),
   })
   .transform(({ lastIp, lastLoginAt, updatedAt, otpEnabled, ...row }) => ({

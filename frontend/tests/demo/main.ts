@@ -21,9 +21,5 @@ axios.defaults.adapter = async (config) => {
   return response
 }
 const app = createAdminApp()
-const bound = new Set(['mia.lin', 'kevin.wu', 'audit_bot', 'yuki.hsu'])
-app.provide(bindingService, {
-  masked: true,
-  isBound: (username) => bound.has(username),
-})
+app.provide(bindingService, { masked: true })
 app.mount('#app')

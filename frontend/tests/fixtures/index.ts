@@ -27,6 +27,11 @@ export function createFixture() {
   const operations = sampleOperations()
   const groups = initialGroups()
   const people = users.map((user, i) => ({ id: user.id, username: user.username, uuid: String(i + 1) }))
+  let enrollment: { id: string; username: string; expiresAt: number } | undefined
+  let enrollmentCount = 0
+  let job: components['schemas']['DomainCheck'] | undefined
+  let jobCount = 0
+  const validOtp = (value: unknown) => typeof value === 'string' && /^[0-9]{6}$/.test(value)
   const state = {
     calls: [] as (Wire & { operation: Operation })[],
     domains,
@@ -41,13 +46,20 @@ export function createFixture() {
     noMemberBody: false,
     invalidList: false,
     forced: false,
-    front: false,
-    zone: '2',
-    zoneLocked: false,
-    configured: true,
+    bindingRevision: 0,
+    failCheck: false,
     enabled: true,
     majorError: '',
-    sites: 1,
+    sites: [
+      {
+        siteId: 'main',
+        name: '主站',
+        disabled: false,
+        timeZone: '2',
+        timeZoneLocked: false,
+        robotKeyConfigured: true,
+      },
+    ],
     ips: Array.from({ length: 30 }, (_, i) => ({
       id: String(i + 1),
       ip: '192.0.2.' + (i + 1),
@@ -92,12 +104,14 @@ export function createFixture() {
       case 'getSourceIp':
         return ok({ ip: '192.0.2.12' })
       case 'login':
+        enrollment = undefined
         state.signedIn = true
         state.username = String(args.username)
         return session()
       case 'getSession':
         return session()
       case 'logout':
+        enrollment = undefined
         state.signedIn = false
         return done()
       case 'changePassword':
@@ -105,8 +119,35 @@ export function createFixture() {
         return done()
       case 'changeSuperPassword':
         return done()
+      case 'beginOtpEnrollment':
       case 'getOwnQr':
-        return ok({ image: state.qrImage })
+      case 'confirmOtpEnrollment': {
+        const user = users.find((row) => row.username === state.username)
+        if (!user || state.readOnly || state.hideAccounts) return fail('没有操作权限', 403, 'FORBIDDEN')
+        if (operation === 'beginOtpEnrollment') {
+          if (!args.password || (user.otpBound && !validOtp(args.currentOtp)))
+            return fail('请验证当前身份')
+          enrollment = {
+            id: 'enrollment-' + ++enrollmentCount,
+            username: state.username,
+            expiresAt: Date.now() + 300000,
+          }
+          return ok({ id: enrollment.id, expiresAt: new Date(enrollment.expiresAt).toISOString() }, 201)
+        }
+        if (
+          !enrollment ||
+          enrollment.id !== args.enrollmentId ||
+          enrollment.username !== state.username ||
+          enrollment.expiresAt <= Date.now()
+        )
+          return fail('绑定已失效，请重新获取', 410, 'ENROLLMENT_EXPIRED')
+        if (operation === 'getOwnQr') return ok({ image: state.qrImage })
+        if (!validOtp(args.otp)) return fail('请填写六位验证码')
+        enrollment = undefined
+        user.otpBound = true
+        state.bindingRevision++
+        return done()
+      }
       case 'getDashboard':
         return ok({ majorError: state.majorError })
       case 'getServerTime':
@@ -144,22 +185,30 @@ export function createFixture() {
         })
 
       case 'listSites':
-        return ok(
-          Array.from({ length: state.sites }, (_, i) => ({
-            name: i ? '分站 ' + i : '主站',
-            disabled: i ? true : state.front,
-          })),
-        )
+        return ok(state.sites.map(({ siteId, name, disabled }) => ({ siteId, name, disabled })))
       case 'updateFrontend':
-        state.front = Boolean(args.disabled)
-        return done()
       case 'getSiteSettings':
-        return ok({ timeZone: state.zone, timeZoneLocked: state.zoneLocked })
-      case 'updateSiteSettings':
-        state.zone = String(args.timeZone)
-        state.zoneLocked = true
-        if (args.robotKey) state.configured = true
+      case 'updateSiteSettings': {
+        const site = state.sites.find((item) => item.siteId === args.siteId)
+        if (!site) return fail('站台不存在', 404, 'NOT_FOUND')
+        if (operation === 'getSiteSettings') {
+          const { siteId, timeZone, timeZoneLocked, disabled, robotKeyConfigured } = site
+          return ok({ siteId, timeZone, timeZoneLocked, disabled, robotKeyConfigured })
+        }
+        if (state.readOnly) return fail('没有操作权限', 403, 'FORBIDDEN')
+        if (operation === 'updateFrontend') {
+          if (typeof args.disabled !== 'boolean') return fail('请选择前台状态')
+          site.disabled = args.disabled
+          return done()
+        }
+        if (site.timeZoneLocked && site.timeZone !== args.timeZone) return fail('时区已锁定')
+        if (typeof args.timeZone !== 'string' || !['1', '2', '3', '4'].includes(args.timeZone))
+          return fail('请选择时区')
+        site.timeZone = args.timeZone
+        site.timeZoneLocked = true
+        if (args.robotKey) site.robotKeyConfigured = true
         return done()
+      }
       case 'listDomains':
         return ok(domains)
       case 'createDomain':
@@ -180,11 +229,27 @@ export function createFixture() {
         return done()
       }
       case 'checkDomains':
-        for (const row of domains) {
-          row.status = 'ok'
-          row.checkedAt = new Date().toLocaleString('zh-CN', { hour12: false })
+        if (state.readOnly) return fail('没有操作权限', 403, 'FORBIDDEN')
+        if (!job || job.status === 'succeeded' || job.status === 'failed')
+          job = { id: 'check-' + ++jobCount, status: 'queued', completed: 0, total: domains.length }
+        return ok({ ...job }, 202)
+      case 'getDomainCheck':
+        if (!job || job.id !== args.checkId) return fail('检测任务不存在', 404, 'NOT_FOUND')
+        if (job.status === 'queued') {
+          job.status = 'running'
+          job.completed = Math.floor(job.total / 2)
+        } else if (job.status === 'running') {
+          if (state.failCheck) job.status = 'failed'
+          else {
+            for (const row of domains) {
+              row.status = 'ok'
+              row.checkedAt = new Date().toLocaleString('zh-CN', { hour12: false })
+            }
+            job.status = 'succeeded'
+            job.completed = job.total
+          }
         }
-        return done()
+        return ok({ ...job })
       case 'configureCertificate': {
         const row = domains.find((d) => d.id === args.id)
         if (!row) return fail('域名不存在')
@@ -259,7 +324,7 @@ export function createFixture() {
       case 'createAccount': {
         if (users.some((u) => u.username === args.username)) return fail('帐号重复')
         const id = crypto.randomUUID()
-        users.unshift({ ...snapshot, id, active: true, otpEnabled: true })
+        users.unshift({ ...snapshot, id, active: true, otpEnabled: true, otpBound: false })
         return ok({ id }, 201)
       }
       case 'deleteAccount': {

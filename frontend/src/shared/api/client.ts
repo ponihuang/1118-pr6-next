@@ -6,7 +6,13 @@ import { defaultBaseURL, endpoints } from './endpoints'
 
 export { goToLogin }
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  readonly status?: number
+  constructor(message: string, status?: number) {
+    super(message)
+    this.status = status
+  }
+}
 export function errorText(error: unknown): string {
   return error instanceof ApiError ? error.message : '请求失败，请稍后重试'
 }
@@ -14,7 +20,7 @@ export function errorText(error: unknown): string {
 const success = z.object({ data: z.unknown() }).refine((value) => 'data' in value)
 const failure = z.object({ error: z.object({ code: z.string(), message: z.string().min(1) }) })
 
-// 路徑、HTTP 方法與成功狀態由 OpenAPI 產生，識別碼只出現在路徑。
+// 路徑、HTTP 方法與成功狀態由 OpenAPI 產生，已填入路徑的參數不再放入查詢或本文。
 export function buildRequest(command: Command, fields: unknown) {
   const parsed = command.input.safeParse(fields)
   if (!parsed.success) throw new ApiError('请求参数格式异常')
@@ -63,7 +69,7 @@ export async function request<C extends Command>(
       if (e.code === 'ECONNABORTED') throw new ApiError('请求超时，请确认当前状态后再试')
       if (status && status >= 400 && status < 500) {
         const result = failure.safeParse(e.response?.data)
-        if (result.success) throw new ApiError(result.data.error.message)
+        if (result.success) throw new ApiError(result.data.error.message, status)
       }
       if (status) throw new ApiError('请求失败，请稍后重试')
     }

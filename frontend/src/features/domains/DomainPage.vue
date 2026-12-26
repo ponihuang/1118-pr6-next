@@ -13,9 +13,11 @@ import { useLocalPage } from '@/shared/composables/useLocalPage'
 import ListPager from '@/shared/ui/ListPager.vue'
 import LoadError from '@/shared/ui/LoadError.vue'
 import { service } from './api'
+import { useDomainCheck } from './composables/useDomainCheck'
 import { uses, validHost, type Domain, type SystemOption } from './model'
 const props = defineProps<{ writable: boolean; systems: SystemOption[] }>()
 const { data, loading, error, refresh } = useResource((signal) => service.domains(signal))
+const { running, task, checkError, check } = useDomainCheck(refresh)
 const system = ref('')
 const filtered = computed(() =>
   data.value?.filter((row) => !system.value || row.systemId === system.value),
@@ -55,10 +57,6 @@ async function submit() {
     await refresh()
   }
 }
-async function check() {
-  if (!props.writable) return
-  if (await save(() => service.check(), '检测完成')) await refresh()
-}
 async function configure(row: Domain) {
   if (!props.writable) return
   if (!(await confirmAction('确定为「' + row.host + '」配置证书吗？', '配置证书'))) return
@@ -69,7 +67,12 @@ async function configure(row: Domain) {
   <AppPage>
     <ElCard>
       <div class="search-box">
-        <PermissionButton :writable="writable" class="add" :disabled="loading || saving" @click="edit()">
+        <PermissionButton
+          :writable="writable"
+          class="add"
+          :disabled="loading || saving || running"
+          @click="edit()"
+        >
           新增
         </PermissionButton>
         <div class="search-group">
@@ -83,12 +86,16 @@ async function configure(row: Domain) {
           :writable="writable"
           class="push-end"
           type="primary"
-          :disabled="loading || !data?.length || saving"
-          @click="check"
+          :disabled="loading || !data?.length || saving || running"
+          @click="writable && !saving && check()"
         >
-          检测全部域名
+          {{ running ? '检测中…' : task ? '继续查询进度' : '检测全部域名' }}
         </PermissionButton>
       </div>
+      <p v-if="task" role="status" class="notice">
+        {{ task.status === 'queued' ? '排队中' : '检测中' }} {{ task.completed }} / {{ task.total }}
+      </p>
+      <p v-if="checkError" role="alert" class="form-error">{{ checkError }}</p>
       <p v-if="saveError && !draft" role="alert" class="form-error">{{ saveError }}</p>
       <LoadError v-if="error" :message="error" @retry="refresh" />
       <template v-else>
@@ -123,8 +130,10 @@ async function configure(row: Domain) {
               </td>
               <td>{{ item.checkedAt || '—' }}</td>
               <td v-if="writable" class="actions">
-                <button :disabled="saving || loading" @click="edit(item)">修改</button>
-                <button :disabled="saving || loading" @click="configure(item)">配置证书</button>
+                <button :disabled="saving || loading || running" @click="edit(item)">修改</button>
+                <button :disabled="saving || loading || running" @click="configure(item)">
+                  配置证书
+                </button>
               </td>
             </tr>
           </AppTable>

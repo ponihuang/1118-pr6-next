@@ -186,7 +186,7 @@ test('成员写入只返回成功时重新读取，保留权限草稿', async ({
   await clickButton(page, '帐号管理')
   await expect(panels.last().locator('.el-transfer-panel__item')).toHaveCount(7)
 })
-test('本人二维码弹窗关闭时清除图像，其他帐号不显示绑定入口', async ({ page }) => {
+test('本人 OTP 初綁、逾期、重綁驗證與關閉時清除圖片', async ({ page }) => {
   const state = await attachBackend(page)
   let otherRequested = false
   await page.route('**/__test__/other', async (route) => {
@@ -205,11 +205,69 @@ test('本人二维码弹窗关闭时清除图像，其他帐号不显示绑定�
   await page.goto('/admin_setup')
   await expect(page.getByRole('button', { name: '绑定OTP' })).toHaveCount(1)
   expect(state.calls.filter((c) => c.operation === 'getOwnQr')).toHaveLength(0)
+  const dialog = page.getByRole('dialog')
+  const image = dialog.locator('img[alt="本人绑定二维码"]')
+  const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 100000).padStart(6, '0')
+  const begin = async () => {
+    await dialog.getByLabel('当前密码').fill(crypto.randomUUID())
+    await clickButton(page, '获取二维码')
+    await expect(image).toBeVisible()
+  }
+  const confirm = async () => {
+    await dialog.getByLabel('新验证码').fill(code)
+    await clickButton(page, '确认绑定')
+  }
   await clickButton(page, '绑定OTP')
-  await expect(page.locator('img[alt="本人绑定二维码"]')).toBeVisible()
+  await expect(dialog.getByLabel('原验证码')).toHaveCount(0)
+  await begin()
   await page.keyboard.press('Escape')
-  await expect(page.locator('img[alt="本人绑定二维码"]')).toHaveCount(0)
-  expect(state.calls.filter((c) => c.operation === 'getOwnQr')).toEqual([{ operation: 'getOwnQr' }])
+  await expect(image).toHaveCount(0)
+  expect(state.calls.filter((c) => c.operation === 'getOwnQr')).toEqual([
+    { operation: 'getOwnQr', enrollmentId: 'enrollment-1' },
+  ])
+  expect(state.users[0]?.otpBound).toBe(false)
+  await clickButton(page, '绑定OTP')
+  await expect(dialog.getByLabel('当前密码')).toHaveValue('')
+  await begin()
+  await page.route(
+    '**/api/v1/me/otp/enrollments/*/confirm',
+    (route) =>
+      route.fulfill({
+        status: 410,
+        json: { error: { code: 'ENROLLMENT_EXPIRED', message: '绑定已失效，请重新获取' } },
+      }),
+    { times: 1 },
+  )
+  await confirm()
+  await expect(dialog).toContainText('绑定已失效')
+  await expect(image).toHaveCount(0)
+  await begin()
+  state.failOnce = 'confirmOtpEnrollment'
+  await confirm()
+  await expect(dialog).toContainText('测试保存失败')
+  await expect(dialog.getByLabel('新验证码')).toHaveValue('')
+  expect(state.users[0]?.otpBound).toBe(false)
+  await confirm()
+  await expect(dialog).toBeHidden()
+  expect(state.bindingRevision).toBe(1)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await clickButton(page, '重新绑定OTP')
+  await expect(dialog).toContainText('原验证器仍然有效')
+  await dialog.getByLabel('当前密码').fill(crypto.randomUUID())
+  await clickButton(page, '获取二维码')
+  await expect(dialog).toContainText('请输入密码和六位原验证码')
+  await dialog.getByLabel('原验证码').fill(code)
+  await begin()
+  await expect(image).toBeInViewport()
+  expect(state.bindingRevision).toBe(1)
+  state.failOnce = 'confirmOtpEnrollment'
+  await confirm()
+  await expect(dialog).toContainText('测试保存失败')
+  expect(state.bindingRevision).toBe(1)
+  await confirm()
+  await expect(dialog).toBeHidden()
+  expect(state.bindingRevision).toBe(2)
+  expect(JSON.stringify(state.calls)).not.toMatch(/password|currentOtp|"otp"/i)
   expect(otherRequested).toBe(false)
 })
 test('未通过登录验证时返回登录页，不加载帐号清单', async ({ page }) => {
