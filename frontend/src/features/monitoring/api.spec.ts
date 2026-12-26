@@ -9,7 +9,7 @@ vi.mock('@/shared/api/client', async (importOriginal) => ({
 }))
 const empty: OperationFilters = { dates: null, operator: '', ip: '', menu: '', action: '' }
 
-it('日期涵蓋整天，清除日期時不傳時間限制', () => {
+it('保留年月日，不傳空值或子系統參數', () => {
   expect(
     operationParams({
       ...empty,
@@ -17,41 +17,34 @@ it('日期涵蓋整天，清除日期時不傳時間限制', () => {
       operator: ' alex.chen ',
       ip: ' 192.0.2.12 ',
     }),
-  ).toEqual({
-    area_start: '2026-12-24 00:00:00',
-    area_end: '2026-12-24 23:59:59',
-    create_name: 'alex.chen',
-    ip: '192.0.2.12',
-    menu_id: '',
-    action: '',
-  })
-  expect(operationParams(empty)).toMatchObject({ area_start: '', area_end: '' })
+  ).toEqual({ startDate: '2026-12-24', endDate: '2026-12-24', username: 'alex.chen', ip: '192.0.2.12' })
+  expect(operationParams(empty)).toEqual({})
 })
-
-it('登入紀錄相容純登入清單，排除明確標為登出的資料', async () => {
-  const event = { create_name: 'alex.chen', create_date: '2026-12-24 10:18:00' }
-  vi.mocked(request).mockResolvedValueOnce({
-    totalColumns: '3',
-    pageData: [event, { ...event, action: '登录' }, { ...event, action: '登出' }],
-  })
-  const result = await logPage(1, new AbortController().signal, 10)
-  expect(result).toEqual({ rows: [event, { ...event, action: '登录' }], total: 2 })
+it('登入紀錄只送數字分頁，直接使用後端登入事件總數', async () => {
+  const event = { username: 'alex.chen', createdAt: '2026-12-24 10:18:00' }
+  vi.mocked(request).mockResolvedValueOnce({ total: 101, items: [event] })
+  const { signal } = new AbortController()
+  expect(await logPage(1, signal, 10)).toEqual({ rows: [event], total: 101 })
+  expect(request).toHaveBeenCalledWith(
+    expect.objectContaining({ operation: 'listLoginLogs' }),
+    { page: 1, pageSize: 10 },
+    signal,
+  )
 })
-
 it('操作紀錄的敏感欄位不顯示原值與新值', async () => {
   vi.mocked(request).mockResolvedValueOnce({
     total: 1,
-    list: [
+    items: [
       {
         id: '1',
-        create_name: 'alex.chen',
-        create_date: '2026-12-24 10:18:00',
+        username: 'alex.chen',
+        createdAt: '2026-12-24 10:18:00',
         menu: '帐号管理',
-        action: 2,
-        remark: [['密码', 'before', 'after', '1']],
+        action: '2',
+        changes: [{ label: '密码', before: 'before', after: 'after', kind: '1' }],
       },
     ],
   })
   const { rows } = await operationPage(operationParams(empty), 1, new AbortController().signal, 25)
-  expect(rows[0]?.remark[0]).toMatchObject({ before: '******', after: '******' })
+  expect(rows[0]?.changes[0]).toMatchObject({ before: '******', after: '******' })
 })

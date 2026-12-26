@@ -1,8 +1,11 @@
-import type { RouteRecordRaw } from 'vue-router'
-export const ipRoutes: RouteRecordRaw[] = [
+import type { FeaturePage } from '@/shared/feature'
+
+export const pages = [
   {
-    path: '/whiteip_list',
+    kind: 'menu',
+    key: 'whiteip_list',
+    order: 60,
+    title: 'IP白名单',
     component: () => import('./WhitelistPage.vue'),
-    meta: { title: 'IP白名单', menu: 'whiteip_list' },
   },
-]
+] satisfies FeaturePage[]

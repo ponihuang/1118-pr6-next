@@ -1,18 +1,27 @@
-import type { RouteRecordRaw } from 'vue-router'
-export const monitorRoutes: RouteRecordRaw[] = [
+import type { FeaturePage } from '@/shared/feature'
+
+export const pages = [
   {
-    path: '/login_info',
+    kind: 'menu',
+    key: 'login_info',
+    order: 70,
+    label: '登录日志',
+    title: '登入日志',
     component: () => import('./LoginLogPage.vue'),
-    meta: { title: '登入日志', menu: 'login_info' },
   },
   {
-    path: '/operationLog',
+    kind: 'menu',
+    key: 'operationLog',
+    order: 80,
+    title: '操作日志',
     component: () => import('./LogPage.vue'),
-    meta: { title: '操作日志', context: 'logs', menu: 'operationLog' },
+    props: ({ pages, mobile }) => ({ pages, mobile }),
   },
   {
-    path: '/robot_connect_status',
+    kind: 'menu',
+    key: 'robot_connect_status',
+    order: 90,
+    title: '机器人状态',
     component: () => import('./RobotStatus.vue'),
-    meta: { title: '机器人状态', menu: 'robot_connect_status' },
   },
-]
+] satisfies FeaturePage[]

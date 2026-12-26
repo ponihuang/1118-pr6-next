@@ -1,44 +1,7 @@
-import { z } from 'zod'
-import { identifier } from '@/shared/api/page'
+import type { z } from 'zod'
+import type { Fields } from '@/shared/api/command'
 import { ApiError } from '@/shared/api/client'
-
-const optionalText = z
-  .string()
-  .nullish()
-  .transform((value) => value || '-')
-const flag = z.unknown().transform((value) => {
-  if (value === 0 || value === '0') return false
-  if (value === 1 || value === '1') return true
-  return null
-})
-const enabled = flag.transform((value) => (value === null ? null : !value))
-
-// 清單不保留 QR 碼，也不把後端新增的欄位直接帶入編輯表單。
-export const accountRow = z
-  .object({
-    id: identifier,
-    username: z.string().min(1),
-    name: z.string().nullish(),
-    level: identifier,
-    last_ip: optionalText,
-    last_date: optionalText,
-    edit_date: optionalText,
-    is_disable: enabled,
-    otp_disable: enabled,
-    is_robot: flag,
-  })
-  .transform((row) => ({
-    id: row.id,
-    username: row.username,
-    name: row.name ?? '',
-    level: row.level,
-    lastIP: row.last_ip,
-    lastLogin: row.last_date,
-    updated: row.edit_date,
-    active: row.is_disable,
-    otp: row.otp_disable,
-    robot: row.is_robot,
-  }))
+import type { accountRow, commands } from './schema'
 
 export type Account = z.infer<typeof accountRow>
 export type CreateAccount = {
@@ -49,27 +12,23 @@ export type CreateAccount = {
   robot: boolean
 }
 export type EditAccount = { id: string; name: string; active: boolean; otp: boolean; robot: boolean }
-const bit = (value: boolean) => (value ? '1' : '0')
-
-export function newFields(input: CreateAccount) {
+export function newFields(input: CreateAccount): Fields<typeof commands.create> {
   return {
     username: input.username.trim(),
-    pasw: input.password,
+    password: input.password,
     name: input.name.trim(),
     level: input.level,
-    is_robot: bit(input.robot),
-    is_enable_supw: '0',
-    supw_admin: '0',
+    robot: input.robot,
   }
 }
 
-export function editFields(input: EditAccount) {
+export function editFields(input: EditAccount): Fields<typeof commands.edit> {
   return {
     id: input.id,
     name: input.name.trim(),
-    is_robot: bit(input.robot),
-    is_disable: bit(!input.active),
-    otp_disable: bit(!input.otp),
+    robot: input.robot,
+    active: input.active,
+    otpEnabled: input.otp,
   }
 }
 

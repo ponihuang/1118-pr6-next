@@ -9,7 +9,7 @@ export default defineConfig({
   envDir: false,
   define: {
     'process.env.NODE_ENV': JSON.stringify('production'),
-    'import.meta.env.VITE_API_URL': JSON.stringify('/offline'),
+    'import.meta.env.VITE_API_URL': JSON.stringify('/api/v1'),
   },
   resolve: {
     alias: [

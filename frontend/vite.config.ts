@@ -9,6 +9,6 @@ export default defineConfig(({ mode }) => {
     base: env.VITE_BASE_URL || '/',
     plugins: [vue()],
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-    test: { include: ['src/**/*.spec.ts'] },
+    test: { include: ['src/**/*.spec.ts', 'tests/contracts/**/*.spec.ts'] },
   }
 })

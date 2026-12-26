@@ -2,9 +2,9 @@ import { it, expect } from 'vitest'
 import { activeSystem, accessByPath } from './navigation'
 
 it('依固定欄位辨識系統，不依賴名稱或翻譯', () => {
-  const system = { uuid: 'primary', english_name: 'system_setting', name: '任意名稱' }
+  const system = { uuid: 'primary', englishName: 'system_setting', name: '任意名稱' }
   expect(activeSystem([system])).toEqual(system)
-  expect(activeSystem([{ ...system, english_name: null }], 'primary')).toMatchObject({ uuid: 'primary' })
+  expect(activeSystem([{ ...system, englishName: null }], 'primary')).toMatchObject({ uuid: 'primary' })
   expect(() => activeSystem([system], 'invalid')).toThrow()
   expect(() => activeSystem([system, system])).toThrow()
 })

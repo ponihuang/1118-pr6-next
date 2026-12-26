@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { ElInput, ElButton } from 'element-plus'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faUser, faLocationDot, faLock, faG } from '@fortawesome/free-solid-svg-icons'
-import { useResource } from '@/shared/useResource'
+import { useResource } from '@/shared/composables/useResource'
 import { errorText } from '@/shared/api/client'
 import { sourceIp, signIn } from './api'
 import LoadError from '@/shared/ui/LoadError.vue'
@@ -24,7 +24,7 @@ async function submit() {
   busy.value = true
   error.value = ''
   try {
-    const forced = await signIn(username.value.trim(), password.value, otp.value.trim(), ip.value)
+    const forced = await signIn(username.value.trim(), password.value, otp.value.trim())
     password.value = ''
     await router.replace(forced ? '/change_password' : '/')
   } catch (e) {

@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test'
 
 const baseURL = 'http://127.0.0.1:43619'
 export default defineConfig({
-  testDir: 'tests',
+  testDir: 'tests/e2e',
   timeout: 25000,
   use: { baseURL, browserName: 'chromium', channel: 'chrome', viewport: { width: 1440, height: 900 } },
   workers: 1,
@@ -11,7 +11,7 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: false,
     env: {
-      VITE_API_URL: '/__test__/api',
+      VITE_API_URL: '/api/v1',
       VITE_BASE_URL: '/',
       VITE_SYSTEM_UUID: '',
       VITE_LOGIN_URL: '/__test__/login',

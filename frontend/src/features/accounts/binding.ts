@@ -1,5 +1,5 @@
 import type { InjectionKey } from 'vue'
-// 舊版只有 QR 圖片。綁定狀態需獨立服務，不能從 otp_disable 推斷。
+// 離線預覽以模擬服務遮蔽圖片。OTP 啟用狀態與是否已綁定是不同資訊。
 export type BindingService = {
   isBound: (username: string) => boolean
   masked: boolean

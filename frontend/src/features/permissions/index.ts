@@ -1,14 +1,18 @@
-import type { RouteRecordRaw } from 'vue-router'
+import type { FeaturePage } from '@/shared/feature'
 
-export const permissionRoutes: RouteRecordRaw[] = [
+export const pages = [
   {
-    path: '/page_setup',
+    kind: 'menu',
+    key: 'page_setup',
+    order: 30,
+    title: '权限管理',
     component: () => import('./GroupList.vue'),
-    meta: { title: '权限管理', menu: 'page_setup' },
+    details: [
+      {
+        path: '/page_setup_content',
+        title: '群组权限',
+        component: () => import('./PermissionEditor.vue'),
+      },
+    ],
   },
-  {
-    path: '/page_setup_content',
-    component: () => import('./PermissionEditor.vue'),
-    meta: { title: '群组权限', menu: 'page_setup' },
-  },
-]
+] satisfies FeaturePage[]

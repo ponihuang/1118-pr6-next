@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { ElDialog, ElButton, ElIcon, ElInput } from 'element-plus'
 import { WarningFilled } from '@element-plus/icons-vue'
-import { useSave } from '../useSave'
+import { useSave } from '../composables/useSave'
 
 const props = defineProps<{ target: string; count?: number; remove: () => Promise<void> }>()
 const emit = defineEmits<{ close: []; deleted: [] }>()
