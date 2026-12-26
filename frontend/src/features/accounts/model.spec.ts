@@ -9,6 +9,7 @@ const wire = {
   level: '99',
   active: true,
   otpEnabled: false,
+  otpBound: true,
   robot: true,
   qrcode: 'not-for-state',
 }
@@ -19,6 +20,7 @@ it('使用布林狀態，不把 QR 碼保留在清單', () => {
     name: '陳柏宇',
     active: true,
     otp: false,
+    otpBound: true,
     robot: true,
     lastIP: '-',
   })

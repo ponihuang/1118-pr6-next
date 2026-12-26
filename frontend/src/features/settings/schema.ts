@@ -1,16 +1,22 @@
 import { z } from 'zod'
-import { command, nonEmpty } from '@/shared/api/command'
+import { command, id, nonEmpty } from '@/shared/api/command'
 
 export const timeZone = z.enum(['1', '2', '3', '4'])
 export const commands = {
   sites: command('listSites', {}),
-  updateSite: command('updateFrontend', { disabled: z.boolean() }),
-  settings: command('getSiteSettings', {}),
-  updateSettings: command('updateSiteSettings', { timeZone, robotKey: nonEmpty.optional() }),
+  updateSite: command('updateFrontend', { siteId: id, disabled: z.boolean() }),
+  settings: command('getSiteSettings', { siteId: id }),
+  updateSettings: command('updateSiteSettings', { siteId: id, timeZone, robotKey: nonEmpty.optional() }),
 }
-const site = z.object({ disabled: z.boolean(), name: z.string() }).transform(({ disabled, name }) => ({
-  name,
-  is_disable: disabled ? '1' : '0',
-}))
-export const siteList = z.array(site).min(1)
-export const settingsResult = z.object({ timeZone, timeZoneLocked: z.boolean() })
+const site = z.object({ siteId: id, disabled: z.boolean(), name: z.string() })
+export const siteList = z
+  .array(site)
+  .min(1)
+  .refine((rows) => new Set(rows.map((row) => row.siteId)).size === rows.length)
+export const settingsResult = z.strictObject({
+  siteId: id,
+  disabled: z.boolean(),
+  timeZone,
+  timeZoneLocked: z.boolean(),
+  robotKeyConfigured: z.boolean(),
+})

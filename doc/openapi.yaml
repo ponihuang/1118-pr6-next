@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: PR6 主系統管理 API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     主系統前後端串接契約，後端待實作。以同來源 /api/v1 為基底，使用 UTF-8 JSON。
     成功時取 data；204 無本文。錯誤取 error.code 和可公開的 error.message。
@@ -235,12 +235,49 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         'default': { $ref: '#/components/responses/Error' }
+  /me/otp/enrollments:
+    post:
+      tags: [本人設定]
+      operationId: beginOtpEnrollment
+      summary: 建立本人待確認的 OTP 綁定
+      description: |
+        依工作階段識別本人並重新驗證密碼。已綁定者必須同時驗證 currentOtp，缺少或錯誤時拒絕。
+        建立成功即作廢先前待確認的綁定，原本生效的驗證器仍有效。限制嘗試次數，不可記錄密碼、OTP 或種子。
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BeginOtpEnrollment' }
+            example: {"password": "<本人密碼>"}
+      responses:
+        '201':
+          description: 待確認的綁定，僅限當前帳號與工作階段。
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/OtpEnrollment' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
   /me/otp/qr-code:
     get:
       tags: [本人設定]
       operationId: getOwnQr
       summary: 讀取本人 OTP 圖片
-      description: 僅依工作階段識別本人，禁止指定其他帳號。讀取不可變更綁定。相同的禁止快取規則也適用圖片本身。
+      description: 僅能讀取本人在目前工作階段尚未到期的待確認圖片。不可讀取使用中的種子。圖片本身同樣須驗證權限及禁止快取。
+      parameters:
+        - name: enrollmentId
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+          example: enrollment-1
       responses:
         '200':
           description: 操作成功。
@@ -255,6 +292,36 @@ paths:
                   data: { $ref: '#/components/schemas/OwnQrCode' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /me/otp/enrollments/{enrollmentId}/confirm:
+    post:
+      tags: [本人設定]
+      operationId: confirmOtpEnrollment
+      summary: 驗證新 OTP 並完成初次綁定或重綁
+      description: |
+        僅限本人與原工作階段。檢查期限及嘗試次數，驗證成功才可一次完成替換、消耗待確認綁定並使舊種子失效。
+        驗證失敗、取消或逾期均保留原綁定。過期、已使用或已作廢回 410，驗證碼錯誤回 422，超過次數回 429。
+      parameters:
+        - name: enrollmentId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+          example: enrollment-1
+        - $ref: '#/components/parameters/RequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmOtpEnrollment' }
+            example: {"otp": "012345"}
+      responses:
+        '204':
+          description: 操作完成，無回應本文。
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '410': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
         'default': { $ref: '#/components/responses/Error' }
   /accounts:
     get:
@@ -579,12 +646,46 @@ paths:
       tags: [域名]
       operationId: checkDomains
       summary: 檢測全部授權域名
-      description: 檢測完成後回 204，前端重讀列表。只可檢測已授權目標。
+      description: 只檢測已授權的域名。同一授權範圍已有執行中任務時回傳原任務，避免重複排程。
       parameters:
         - $ref: '#/components/parameters/RequestedWith'
       responses:
-        '204':
-          description: 操作完成，無回應本文。
+        '202':
+          description: 已接受檢測任務。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/DomainCheck' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /domains/checks/{checkId}/progress:
+    get:
+      tags: [域名]
+      operationId: getDomainCheck
+      summary: 查詢域名檢測進度
+      description: 僅回傳授權範圍內的任務。完成時列表已可讀取最新結果。個別域名異常與任務執行失敗分開判斷。
+      parameters:
+        - name: checkId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+          example: check-1
+      responses:
+        '200':
+          description: 任務目前狀態。
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/DomainCheck' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         'default': { $ref: '#/components/responses/Error' }
@@ -629,8 +730,8 @@ paths:
     patch:
       tags: [網站設定]
       operationId: updateFrontend
-      summary: 更新單站前台開關
-      description: 多站且無唯一目標時必須拒絕寫入。
+      summary: 更新指定站台前台開關
+      description: 逐站檢查權限，禁止以預設站台替代缺少或無效的 siteId。
       parameters:
         - $ref: '#/components/parameters/RequestedWith'
       requestBody:
@@ -638,7 +739,7 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/UpdateFrontend' }
-            example: {"disabled": false}
+            example: {"siteId": "main", "disabled": false}
       responses:
         '204':
           description: 操作完成，無回應本文。
@@ -650,7 +751,13 @@ paths:
       tags: [網站設定]
       operationId: getSiteSettings
       summary: 讀取站台時區及鎖定狀態
-      description: 禁止回傳機器人密鑰。
+      description: 依 siteId 驗證權限，僅回傳密鑰設定狀態，禁止回傳機器人密鑰。
+      parameters:
+        - name: siteId
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+          example: main
       responses:
         '200':
           description: 操作成功。
@@ -668,7 +775,7 @@ paths:
       tags: [網站設定]
       operationId: updateSiteSettings
       summary: 更新時區或機器人密鑰
-      description: 省略 robotKey 時必須保留原值。時區已鎖定時只能送原時區。
+      description: 依 siteId 驗證權限。省略 robotKey 時必須保留原值。時區已鎖定時只能送原時區。
       parameters:
         - $ref: '#/components/parameters/RequestedWith'
       requestBody:
@@ -676,7 +783,7 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/UpdateSettings' }
-            example: {"timeZone": "2"}
+            example: {"siteId": "main", "timeZone": "2"}
       responses:
         '204':
           description: 操作完成，無回應本文。
@@ -1076,6 +1183,32 @@ components:
         currentSuperPassword: { $ref: '#/components/schemas/Password' }
         newSuperPassword: { $ref: '#/components/schemas/Password' }
 
+    OtpCode:
+      type: string
+      pattern: '^[0-9]{6}$'
+      writeOnly: true
+      description: 六位數字字串，保留前導零。禁止記錄與回傳。
+    BeginOtpEnrollment:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password: { $ref: '#/components/schemas/Password' }
+        currentOtp: { $ref: '#/components/schemas/OtpCode', description: 已綁定時必填，須由舊驗證器產生。 }
+    OtpEnrollment:
+      type: object
+      additionalProperties: false
+      required: [id, expiresAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        expiresAt: { type: string, format: date-time }
+    ConfirmOtpEnrollment:
+      type: object
+      additionalProperties: false
+      required: [otp]
+      properties:
+        otp: { $ref: '#/components/schemas/OtpCode' }
+
     OwnQrCode:
       type: object
       required: [image]
@@ -1084,7 +1217,7 @@ components:
 
     Account:
       type: object
-      required: [id, username, name, level, active, otpEnabled, robot]
+      required: [id, username, name, level, active, otpEnabled, otpBound, robot]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         username: { $ref: '#/components/schemas/NonEmpty' }
@@ -1092,6 +1225,7 @@ components:
         level: { $ref: '#/components/schemas/Id' }
         active: { type: boolean }
         otpEnabled: { type: boolean }
+        otpBound: { type: boolean, readOnly: true, description: 本人已完成綁定，與登入是否強制 OTP 分開。 }
         robot: { type: boolean }
         lastIp: { $ref: '#/components/schemas/NullableText' }
         lastLoginAt: { $ref: '#/components/schemas/NullableText' }
@@ -1221,32 +1355,48 @@ components:
       properties:
         memberIds: { type: array, uniqueItems: true, items: { $ref: '#/components/schemas/Id' } }
 
+    DomainCheck:
+      type: object
+      required: [id, status, completed, total]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        status: { type: string, enum: [queued, running, succeeded, failed] }
+        completed: { type: integer, minimum: 0, description: 已檢測筆數，不得超過 total。 }
+        total: { type: integer, minimum: 0, description: 建立時的總筆數，任務成功時等於 completed。 }
+
     Site:
       type: object
-      required: [name, disabled]
+      required: [siteId, name, disabled]
       properties:
+        siteId: { $ref: '#/components/schemas/Id' }
         name: { type: string }
         disabled: { type: boolean }
 
     UpdateFrontend:
       type: object
       additionalProperties: false
-      required: [disabled]
+      required: [siteId, disabled]
       properties:
+        siteId: { $ref: '#/components/schemas/Id' }
         disabled: { type: boolean }
 
     SiteSettings:
       type: object
-      required: [timeZone, timeZoneLocked]
+      additionalProperties: false
+      required: [siteId, timeZone, timeZoneLocked, disabled, robotKeyConfigured]
       properties:
+        siteId: { $ref: '#/components/schemas/Id' }
         timeZone: { type: string, enum: ["1", "2", "3", "4"] }
         timeZoneLocked: { type: boolean }
+        disabled: { type: boolean }
+        robotKeyConfigured: { type: boolean }
 
     UpdateSettings:
       type: object
       additionalProperties: false
-      required: [timeZone]
+      required: [siteId, timeZone]
       properties:
+        siteId: { $ref: '#/components/schemas/Id' }
         timeZone: { type: string, enum: ["1", "2", "3", "4"] }
         robotKey: { $ref: '#/components/schemas/Password' }
 

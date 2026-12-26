@@ -37,6 +37,7 @@ export function initialAccounts(): Wire[] {
             ['10:32', '10:18', '09:56', '09:41', '08:05'][i % 5],
       updatedAt: '2026-12-' + pad(23 - (i % 18)) + ' ' + ['16:25', '11:04', '08:30', '17:49'][i % 4],
       active: ![4, 11, 16].includes(i),
+      otpBound: [1, 2, 3, 4].includes(i),
       otpEnabled: ![3, 5, 9].includes(i),
       robot: [3, 9].includes(i),
     }

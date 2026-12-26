@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import AppTable from '@/shared/ui/AppTable.vue'
 import AppPage from '@/shared/ui/AppPage.vue'
-import { bindingService } from './binding'
-import { inject, shallowRef } from 'vue'
+import { shallowRef } from 'vue'
 import { ElButton, ElCard } from 'element-plus'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faPenToSquare, faTrashCan, faG } from '@fortawesome/free-solid-svg-icons'
@@ -18,7 +17,6 @@ import { getAccounts, deleteAccount } from './api'
 import { canEdit, type Account } from './model'
 
 defineProps<{ writable: boolean; operatorLevel: string; username: string }>()
-const binding = inject(bindingService, null)
 const { page, size, rows, total, loading, error, refresh } = usePagedList(getAccounts)
 type Modal = { kind: 'form'; account: Account | null } | { kind: 'delete' | 'qr'; account: Account }
 const modal = shallowRef<Modal | null>(null)
@@ -94,9 +92,9 @@ function remove() {
                     <FontAwesomeIcon :icon="faTrashCan" />
                   </button>
                   <button
-                    v-if="item.username === username && !binding?.isBound(item.username)"
-                    aria-label="绑定OTP"
-                    title="绑定OTP"
+                    v-if="item.username === username"
+                    :aria-label="item.otpBound ? '重新绑定OTP' : '绑定OTP'"
+                    :title="item.otpBound ? '重新绑定OTP' : '绑定OTP'"
                     @click="modal = { kind: 'qr', account: item }"
                   >
                     <FontAwesomeIcon :icon="faG" />
@@ -125,7 +123,12 @@ function remove() {
         @close="modal = null"
         @deleted="completed"
       />
-      <QrDialog v-if="modal?.kind === 'qr'" @close="modal = null" />
+      <QrDialog
+        v-if="modal?.kind === 'qr'"
+        :account="modal.account"
+        @saved="completed"
+        @close="modal = null"
+      />
     </template>
   </AppPage>
 </template>

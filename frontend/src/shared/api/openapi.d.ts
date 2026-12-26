@@ -153,6 +153,27 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/me/otp/enrollments': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 建立本人待確認的 OTP 綁定
+     * @description 依工作階段識別本人並重新驗證密碼。已綁定者必須同時驗證 currentOtp，缺少或錯誤時拒絕。
+     *     建立成功即作廢先前待確認的綁定，原本生效的驗證器仍有效。限制嘗試次數，不可記錄密碼、OTP 或種子。
+     */
+    post: operations['beginOtpEnrollment']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/me/otp/qr-code': {
     parameters: {
       query?: never
@@ -162,11 +183,32 @@ export interface paths {
     }
     /**
      * 讀取本人 OTP 圖片
-     * @description 僅依工作階段識別本人，禁止指定其他帳號。讀取不可變更綁定。相同的禁止快取規則也適用圖片本身。
+     * @description 僅能讀取本人在目前工作階段尚未到期的待確認圖片。不可讀取使用中的種子。圖片本身同樣須驗證權限及禁止快取。
      */
     get: operations['getOwnQr']
     put?: never
     post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/me/otp/enrollments/{enrollmentId}/confirm': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 驗證新 OTP 並完成初次綁定或重綁
+     * @description 僅限本人與原工作階段。檢查期限及嘗試次數，驗證成功才可一次完成替換、消耗待確認綁定並使舊種子失效。
+     *     驗證失敗、取消或逾期均保留原綁定。過期、已使用或已作廢回 410，驗證碼錯誤回 422，超過次數回 429。
+     */
+    post: operations['confirmOtpEnrollment']
     delete?: never
     options?: never
     head?: never
@@ -337,9 +379,29 @@ export interface paths {
     put?: never
     /**
      * 檢測全部授權域名
-     * @description 檢測完成後回 204，前端重讀列表。只可檢測已授權目標。
+     * @description 只檢測已授權的域名。同一授權範圍已有執行中任務時回傳原任務，避免重複排程。
      */
     post: operations['checkDomains']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/domains/checks/{checkId}/progress': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 查詢域名檢測進度
+     * @description 僅回傳授權範圍內的任務。完成時列表已可讀取最新結果。個別域名異常與任務執行失敗分開判斷。
+     */
+    get: operations['getDomainCheck']
+    put?: never
+    post?: never
     delete?: never
     options?: never
     head?: never
@@ -397,8 +459,8 @@ export interface paths {
     options?: never
     head?: never
     /**
-     * 更新單站前台開關
-     * @description 多站且無唯一目標時必須拒絕寫入。
+     * 更新指定站台前台開關
+     * @description 逐站檢查權限，禁止以預設站台替代缺少或無效的 siteId。
      */
     patch: operations['updateFrontend']
     trace?: never
@@ -412,7 +474,7 @@ export interface paths {
     }
     /**
      * 讀取站台時區及鎖定狀態
-     * @description 禁止回傳機器人密鑰。
+     * @description 依 siteId 驗證權限，僅回傳密鑰設定狀態，禁止回傳機器人密鑰。
      */
     get: operations['getSiteSettings']
     put?: never
@@ -422,7 +484,7 @@ export interface paths {
     head?: never
     /**
      * 更新時區或機器人密鑰
-     * @description 省略 robotKey 時必須保留原值。時區已鎖定時只能送原時區。
+     * @description 依 siteId 驗證權限。省略 robotKey 時必須保留原值。時區已鎖定時只能送原時區。
      */
     patch: operations['updateSiteSettings']
     trace?: never
@@ -634,6 +696,21 @@ export interface components {
       currentSuperPassword: components['schemas']['Password']
       newSuperPassword: components['schemas']['Password']
     }
+    /** @description 六位數字字串，保留前導零。禁止記錄與回傳。 */
+    OtpCode: string
+    BeginOtpEnrollment: {
+      password: components['schemas']['Password']
+      /** @description 已綁定時必填，須由舊驗證器產生。 */
+      currentOtp?: components['schemas']['OtpCode']
+    }
+    OtpEnrollment: {
+      id: components['schemas']['Id']
+      /** Format: date-time */
+      expiresAt: string
+    }
+    ConfirmOtpEnrollment: {
+      otp: components['schemas']['OtpCode']
+    }
     OwnQrCode: {
       /** @description 僅限本人，同來源圖片路徑或點陣圖 data URL。 */
       image: string
@@ -645,6 +722,8 @@ export interface components {
       level: components['schemas']['Id']
       active: boolean
       otpEnabled: boolean
+      /** @description 本人已完成綁定，與登入是否強制 OTP 分開。 */
+      readonly otpBound: boolean
       robot: boolean
       lastIp?: components['schemas']['NullableText']
       lastLoginAt?: components['schemas']['NullableText']
@@ -723,19 +802,34 @@ export interface components {
     UpdateMembers: {
       memberIds: components['schemas']['Id'][]
     }
+    DomainCheck: {
+      id: components['schemas']['Id']
+      /** @enum {string} */
+      status: 'queued' | 'running' | 'succeeded' | 'failed'
+      /** @description 已檢測筆數，不得超過 total。 */
+      completed: number
+      /** @description 建立時的總筆數，任務成功時等於 completed。 */
+      total: number
+    }
     Site: {
+      siteId: components['schemas']['Id']
       name: string
       disabled: boolean
     }
     UpdateFrontend: {
+      siteId: components['schemas']['Id']
       disabled: boolean
     }
     SiteSettings: {
+      siteId: components['schemas']['Id']
       /** @enum {string} */
       timeZone: '1' | '2' | '3' | '4'
       timeZoneLocked: boolean
+      disabled: boolean
+      robotKeyConfigured: boolean
     }
     UpdateSettings: {
+      siteId: components['schemas']['Id']
       /** @enum {string} */
       timeZone: '1' | '2' | '3' | '4'
       robotKey?: components['schemas']['Password']
@@ -1149,9 +1243,50 @@ export interface operations {
       default: components['responses']['Error']
     }
   }
-  getOwnQr: {
+  beginOtpEnrollment: {
     parameters: {
       query?: never
+      header: {
+        /** @description 後端必須比對寫入來源，並拒絕缺少這個標頭的寫入。 */
+        'X-Requested-With': components['parameters']['RequestedWith']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        /**
+         * @example {
+         *       "password": "<本人密碼>"
+         *     }
+         */
+        'application/json': components['schemas']['BeginOtpEnrollment']
+      }
+    }
+    responses: {
+      /** @description 待確認的綁定，僅限當前帳號與工作階段。 */
+      201: {
+        headers: {
+          'Cache-Control': components['headers']['NoStore']
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            data: components['schemas']['OtpEnrollment']
+          }
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      default: components['responses']['Error']
+    }
+  }
+  getOwnQr: {
+    parameters: {
+      query: {
+        /** @example enrollment-1 */
+        enrollmentId: components['schemas']['Id']
+      }
       header?: never
       path?: never
       cookie?: never
@@ -1172,6 +1307,45 @@ export interface operations {
       }
       401: components['responses']['Unauthenticated']
       403: components['responses']['Forbidden']
+      default: components['responses']['Error']
+    }
+  }
+  confirmOtpEnrollment: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description 後端必須比對寫入來源，並拒絕缺少這個標頭的寫入。 */
+        'X-Requested-With': components['parameters']['RequestedWith']
+      }
+      path: {
+        /** @example enrollment-1 */
+        enrollmentId: components['schemas']['Id']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        /**
+         * @example {
+         *       "otp": "012345"
+         *     }
+         */
+        'application/json': components['schemas']['ConfirmOtpEnrollment']
+      }
+    }
+    responses: {
+      /** @description 操作完成，無回應本文。 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      410: components['responses']['Error']
+      422: components['responses']['Error']
+      429: components['responses']['Error']
       default: components['responses']['Error']
     }
   }
@@ -1646,12 +1820,45 @@ export interface operations {
     }
     requestBody?: never
     responses: {
-      /** @description 操作完成，無回應本文。 */
-      204: {
+      /** @description 已接受檢測任務。 */
+      202: {
         headers: {
           [name: string]: unknown
         }
-        content?: never
+        content: {
+          'application/json': {
+            data: components['schemas']['DomainCheck']
+          }
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      default: components['responses']['Error']
+    }
+  }
+  getDomainCheck: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @example check-1 */
+        checkId: components['schemas']['Id']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 任務目前狀態。 */
+      200: {
+        headers: {
+          'Cache-Control': components['headers']['NoStore']
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            data: components['schemas']['DomainCheck']
+          }
+        }
       }
       401: components['responses']['Unauthenticated']
       403: components['responses']['Forbidden']
@@ -1724,6 +1931,7 @@ export interface operations {
       content: {
         /**
          * @example {
+         *       "siteId": "main",
          *       "disabled": false
          *     }
          */
@@ -1745,7 +1953,10 @@ export interface operations {
   }
   getSiteSettings: {
     parameters: {
-      query?: never
+      query: {
+        /** @example main */
+        siteId: components['schemas']['Id']
+      }
       header?: never
       path?: never
       cookie?: never
@@ -1782,6 +1993,7 @@ export interface operations {
       content: {
         /**
          * @example {
+         *       "siteId": "main",
          *       "timeZone": "2"
          *     }
          */

@@ -1,3 +1,6 @@
+import type { z } from 'zod'
+import type { domainCheck } from './schema'
+export type DomainCheck = z.infer<typeof domainCheck>
 export type SystemOption = { uuid: string; name: string }
 export const uses = ['前台', '后台', 'API'] as const
 export type Usage = (typeof uses)[number]
@@ -13,7 +16,8 @@ export type Domain = {
 export type DomainService = {
   domains: (signal: AbortSignal) => Promise<Domain[]>
   save: (row: Pick<Domain, 'systemId' | 'usage' | 'host' | 'id'>) => Promise<void>
-  check: () => Promise<void>
+  check: (signal: AbortSignal) => Promise<DomainCheck>
+  progress: (checkId: string, signal: AbortSignal) => Promise<DomainCheck>
   certificate: (id: string) => Promise<void>
 }
 export function validHost(input: string) {
