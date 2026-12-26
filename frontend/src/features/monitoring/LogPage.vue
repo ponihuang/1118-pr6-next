@@ -62,8 +62,8 @@ function search() {
           >
             <tr v-for="row in rows" :key="row.id">
               <td>{{ row.id }}</td>
-              <td>{{ row.create_date }}</td>
-              <td>{{ row.create_name }}</td>
+              <td>{{ row.createdAt }}</td>
+              <td>{{ row.username }}</td>
               <td>{{ row.ip || '-' }}</td>
               <td>{{ row.menu }}</td>
               <td>
@@ -72,11 +72,11 @@ function search() {
                 </StatusBadge>
               </td>
               <td class="remark">
-                <template v-if="row.remark.length">
-                  {{ actions[row.action].label }} ({{ row.remark[0]?.label }}：{{
-                    row.remark[0]?.before
+                <template v-if="row.changes.length">
+                  {{ actions[row.action].label }} ({{ row.changes[0]?.label }}：{{
+                    row.changes[0]?.before
                   }})
-                  <template v-for="(item, i) in row.remark.slice(1)" :key="i">
+                  <template v-for="(item, i) in row.changes.slice(1)" :key="i">
                     <template v-if="row.action === '2' && item.kind !== '0'">
                       ，将
                       <span>{{ item.label }}</span>

@@ -1,5 +1,6 @@
-import { commands, operationResult } from './schema'
-import { request, decode } from '@/shared/api/client'
+import { commands, operationRow } from './schema'
+import { parsePage, pageParams } from '@/shared/api/page'
+import { request } from '@/shared/api/client'
 
 export const actions = {
   '1': { label: '新增', style: 'add' },
@@ -16,27 +17,17 @@ export type OperationFilters = {
 }
 
 export function operationParams({ dates, operator, ip, menu, action }: OperationFilters) {
-  // 使用紀錄所屬日期，避免轉換瀏覽器時區造成日期偏移。
   return {
-    area_start: dates?.[0] ? dates[0] + ' 00:00:00' : '',
-    area_end: dates?.[1] ? dates[1] + ' 23:59:59' : '',
-    create_name: operator.trim(),
-    ip: ip.trim(),
-    menu_id: menu,
-    action,
+    ...(dates ? { startDate: dates[0], endDate: dates[1] } : {}),
+    ...(operator.trim() ? { username: operator.trim() } : {}),
+    ...(ip.trim() ? { ip: ip.trim() } : {}),
+    ...(menu ? { menuId: menu } : {}),
+    ...(action ? { action } : {}),
   }
 }
 type Params = ReturnType<typeof operationParams>
 
-// 共用請求層固定使用主系統 sys，畫面不接受子系統 mod。
 export async function operationPage(params: Params, page: number, signal: AbortSignal, size: number) {
-  const result = await request(
-    commands.operations,
-    {
-      list: { ...params, authority: 2, limit: size, offset: (page - 1) * size },
-    },
-    signal,
-  )
-  const { list, total } = decode(operationResult, result)
-  return { rows: list, total }
+  const result = await request(commands.operations, { ...params, ...pageParams(page, size) }, signal)
+  return parsePage(result, operationRow)
 }

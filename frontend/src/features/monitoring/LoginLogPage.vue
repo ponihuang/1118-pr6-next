@@ -24,9 +24,9 @@ const { rows, page, size, total, loading, error, refresh } = usePagedList(logPag
             :loading="loading"
           >
             <tr v-for="(row, i) in rows" :key="i">
-              <td>{{ row.create_name }}</td>
-              <td>{{ row.client_ip }}</td>
-              <td>{{ row.create_date }}</td>
+              <td>{{ row.username }}</td>
+              <td>{{ row.ip }}</td>
+              <td>{{ row.createdAt }}</td>
             </tr>
           </AppTable>
         </div>

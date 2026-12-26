@@ -21,34 +21,34 @@ export async function createGroup(name: string) {
   await request(commands.create, { name: name.trim() })
 }
 export async function deleteGroup(id: string) {
-  await request(commands.remove, { id })
+  await request(commands.remove, { groupId: id })
 }
 export async function groupInfo({ uuid, name }: GroupKey, signal: AbortSignal) {
-  const data = await request(commands.detail, { uuid, name }, signal)
+  const data = await request(commands.detail, { groupId: uuid }, signal)
   const result = decode(groupDetails, data)
   const roster = membership.safeParse(data)
   return {
-    tree: normalizeTree(result.authBar),
+    tree: normalizeTree(result.permissions),
     members: roster.success ? roster.data : null,
     name: result.name || name,
   }
 }
 export async function savePermissions(uuid: string, tree: PermissionTree) {
-  await request(commands.saveMenu, { uuid, authBar: normalizeTree(tree) })
+  await request(commands.saveMenu, { groupId: uuid, permissions: normalizeTree(tree) })
 }
-export async function saveMembers({ uuid, name }: GroupKey, members: Membership, keys: string[]) {
-  const addedUsers = memberFields(members, keys)
-  const data = await request(commands.saveUsers, { uuid, name, addedUsers })
+export async function saveMembers({ uuid }: GroupKey, members: Membership, keys: string[]) {
+  const memberIds = memberFields(members, keys)
+  const data = await request(commands.saveUsers, { groupId: uuid, memberIds })
   const result = membership.safeParse(data)
   if (result.success) return { members: result.data }
   // 寫入成功但未附名單時，只同步成員，保留其他分頁尚未儲存的權限。
   try {
-    const latest = await request(commands.detail, { uuid, name })
+    const latest = await request(commands.detail, { groupId: uuid })
     return { members: decode(membership, latest) }
   } catch (e) {
     // 此時寫入已完成，不能提示使用者再次送出相同的操作。
     return {
-      members: { people: members.people, selected: addedUsers.map((person) => person.uuid) },
+      members: { people: members.people, selected: memberIds },
       refreshError: errorText(e),
     }
   }

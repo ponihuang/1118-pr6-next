@@ -103,7 +103,7 @@ async function toggle(row?: IpRow) {
             :writable="editable"
             class="add"
             :disabled="busy || !!error"
-            @click="action = { kind: 'create', existing: data?.map((row) => row.ip_address) ?? [] }"
+            @click="action = { kind: 'create', existing: data?.map((row) => row.ip) ?? [] }"
           >
             新增
           </PermissionButton>
@@ -148,25 +148,25 @@ async function toggle(row?: IpRow) {
                     :model-value="selected.includes(row.id)"
                     @change="choose(row.id)"
                     :disabled="saving"
-                    :aria-label="'选取 ' + row.ip_address"
+                    :aria-label="'选取 ' + row.ip"
                   />
                 </td>
-                <td>{{ row.ip_address }}</td>
-                <td>{{ row.create_name || '—' }}</td>
-                <td>{{ row.edit_name || '-' }}</td>
+                <td>{{ row.ip }}</td>
+                <td>{{ row.createdBy || '—' }}</td>
+                <td>{{ row.updatedBy || '-' }}</td>
                 <td v-if="!deleted">
-                  <span v-if="row.open == null">—</span>
+                  <span v-if="row.enabled == null">—</span>
                   <ElSwitch
                     v-else
-                    :model-value="row.open"
-                    :aria-label="'启用 ' + row.ip_address"
+                    :model-value="row.enabled"
+                    :aria-label="'启用 ' + row.ip"
                     :disabled="!editable || saving"
                     @change="toggle(row)"
                   />
                 </td>
                 <td v-if="editable" class="actions">
                   <button
-                    :aria-label="'删除 ' + row.ip_address"
+                    :aria-label="'删除 ' + row.ip"
                     :disabled="saving"
                     @click="action = { kind: 'delete', rows: [row] }"
                   >

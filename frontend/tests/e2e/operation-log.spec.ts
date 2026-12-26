@@ -39,28 +39,21 @@ test('主系统操作日志仅保留搜寻，筛选会回到第一页并包含�
   await search.click()
   await expect(rows).toHaveCount(1)
   await expect(rows).toContainText('alex.chen')
-  expect(state.calls.filter((c) => c.app === 'action_log').at(-1)).toEqual({
-    mod: 'sys',
-    app: 'action_log',
-    func: 'list',
-    list: {
-      area_start: '2026-12-24 00:00:00',
-      area_end: '2026-12-24 23:59:59',
-      create_name: 'alex.chen',
-      ip: '192.0.2.12',
-      menu_id: 'admin_setup',
-      action: '2',
-      limit: 25,
-      offset: 0,
-      authority: 2,
-    },
+  expect(state.calls.filter((c) => c.operation === 'listOperationLogs').at(-1)).toEqual({
+    operation: 'listOperationLogs',
+    startDate: '2026-12-24',
+    endDate: '2026-12-24',
+    username: 'alex.chen',
+    ip: '192.0.2.12',
+    menuId: 'admin_setup',
+    action: '2',
+    pageSize: 25,
+    page: 1,
   })
   await page.getByLabel('操作IP', { exact: true }).fill('203.0.113.254')
   await search.click()
   await expect(rows).toHaveText(['查无资料'])
-  expect(
-    state.calls.filter((c) => c.app === 'action_log').every((c) => c.func === 'list' && c.mod === 'sys'),
-  ).toBe(true)
+  await expect(page.locator('.logs tbody')).not.toContainText('风险设置')
 })
 
 test('窄屏使用单月日期面板，可跨月搜寻与清空日期', async ({ page }) => {

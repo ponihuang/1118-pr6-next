@@ -1,18 +1,17 @@
 import { z } from 'zod'
-import { command, nonEmpty } from '@/shared/api/command'
-import { identifier } from '@/shared/api/page'
+import { command, id, nonEmpty } from '@/shared/api/command'
 
 export const commands = {
-  ip: command('login', 'ip', {}),
-  login: command('login', 'login', { username: nonEmpty, pasw: nonEmpty, secret: z.string() }),
-  password: command('admin', 'pwdEdit', { pasw: nonEmpty, new_pasw: nonEmpty }),
-  superPassword: command('admin', 'supwEdit', { pasw: nonEmpty, supw: nonEmpty, new_supw: nonEmpty }),
-  dashboard: command('report', 'list', {}),
+  ip: command('getSourceIp', {}),
+  login: command('login', { username: nonEmpty, password: nonEmpty, otp: z.string() }),
+  password: command('changePassword', { currentPassword: nonEmpty, newPassword: nonEmpty }),
+  superPassword: command('changeSuperPassword', {
+    password: nonEmpty,
+    currentSuperPassword: nonEmpty,
+    newSuperPassword: nonEmpty,
+  }),
+  dashboard: command('getDashboard', {}),
 }
-
-export const signInResult = z.object({
-  token: nonEmpty,
-  level: identifier,
-  change_password: z.string().nullish(),
-})
-export const report = z.object({ major_error: z.string().nullish() })
+export const source = z.object({ ip: nonEmpty })
+export const signInResult = z.object({ username: nonEmpty, level: id, mustChangePassword: z.boolean() })
+export const report = z.object({ majorError: z.string().nullish() })

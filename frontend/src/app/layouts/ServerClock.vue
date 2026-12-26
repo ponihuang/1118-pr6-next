@@ -8,11 +8,11 @@ let timer: number | undefined
 const pad = (v: number) => String(v).padStart(2, '0')
 onMounted(async () => {
   try {
-    const { zone, unixtime } = await getServerTime(controller.signal)
+    const { zone, unixTime } = await getServerTime(controller.signal)
     if (controller.signal.aborted) return
     const start = performance.now()
     const tick = () => {
-      const now = new Date(unixtime * 1000 + performance.now() - start)
+      const now = new Date(unixTime * 1000 + performance.now() - start)
       label.value =
         zone +
         '时间 ' +

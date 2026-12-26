@@ -1,0 +1,1368 @@
+openapi: 3.1.0
+info:
+  title: PR6 主系統管理 API
+  version: 1.0.0
+  description: |
+    主系統前後端串接契約，後端待實作。以同來源 /api/v1 為基底，使用 UTF-8 JSON。
+    成功時取 data；204 無本文。錯誤取 error.code 和可公開的 error.message。
+    所有寫入均須檢查來源與 X-Requested-With。伺服器須逐筆驗證授權及主系統資料範圍。
+    契約與畫面操作說明見同目錄 API.md。
+servers:
+  - url: /api/v1
+security:
+  - session: []
+tags:
+  - name: 工作階段
+    description: 登入、登出、來源 IP 及強制修改密碼狀態。
+  - name: 系統導覽
+    description: 取得授權系統、側欄選單、目前時間及首頁告警。
+  - name: 本人設定
+    description: 操作目前工作階段所屬帳號的密碼及 OTP。
+  - name: 帳號
+    description: 列表、新增、編輯及刪除，列表不包含登入憑證。
+  - name: 群組權限
+    description: 以群組 UUID 定位，權限樹與成員名單分開更新。
+  - name: 域名
+    description: 域名清單、設定、檢測和憑證配置。
+  - name: 網站設定
+    description: 前台開關、站台時區與機器人密鑰。
+  - name: IP 白名單
+    description: IP 清單、總開關、單筆啟用及批次刪除。
+  - name: 日誌與監控
+    description: 登入事件、主系統操作紀錄與機器人連線狀態。
+paths:
+  /auth/ip:
+    get:
+      tags: [工作階段]
+      operationId: getSourceIp
+      summary: 取得登入來源 IP
+      security: []
+      responses:
+        '200':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/SourceIp' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /auth/session:
+    post:
+      tags: [工作階段]
+      operationId: login
+      summary: 登入並建立工作階段
+      description: 成功時伺服器須設定工作階段 Cookie，依 mustChangePassword 決定是否強制改密碼。
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginInput' }
+            example: {"username": "demo.user", "password": "<密碼>", "otp": ""}
+      responses:
+        '200':
+          description: 操作成功。
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+            Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+    get:
+      tags: [工作階段]
+      operationId: getSession
+      summary: 驗證目前工作階段
+      description: 失效時回 401。強制改密碼期間後端須限制其他受保護操作。
+      responses:
+        '200':
+          description: 操作成功。
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [工作階段]
+      operationId: logout
+      summary: 登出並使伺服器工作階段失效
+      description: 成功時清除工作階段 Cookie。
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+      responses:
+        '204':
+          description: 操作完成，無回應本文。
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+            Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /systems:
+    get:
+      tags: [系統導覽]
+      operationId: listSystems
+      summary: 列出可用系統
+      responses:
+        '200':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/System' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /systems/{systemId}/menu:
+    get:
+      tags: [系統導覽]
+      operationId: getMenu
+      summary: 取得指定系統的授權選單
+      description: level 0 隱藏、1 唯讀、2 可操作。未帶 level 時唯讀。
+      parameters:
+        - name: systemId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+          example: "main"
+      responses:
+        '200':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Menu' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /server-time:
+    get:
+      tags: [系統導覽]
+      operationId: getServerTime
+      summary: 讀取伺服器時間
+      description: unixTime 單位為秒。
+      responses:
+        '200':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/ServerTime' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /dashboard:
+    get:
+      tags: [系統導覽]
+      operationId: getDashboard
+      summary: 取得首頁重大告警
+      responses:
+        '200':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Dashboard' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /me/password:
+    put:
+      tags: [本人設定]
+      operationId: changePassword
+      summary: 修改登入密碼
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordInput' }
+            example: {"currentPassword": "<目前密碼>", "newPassword": "<新密碼>"}
+      responses:
+        '204':
+          description: 操作完成，無回應本文。
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /me/super-password:
+    put:
+      tags: [本人設定]
+      operationId: changeSuperPassword
+      summary: 修改超級密碼
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SuperPasswordInput' }
+            example: {"password": "<管理者密碼>", "currentSuperPassword": "<原超級密碼>", "newSuperPassword": "<新超級密碼>"}
+      responses:
+        '204':
+          description: 操作完成，無回應本文。
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /me/otp/qr-code:
+    get:
+      tags: [本人設定]
+      operationId: getOwnQr
+      summary: 讀取本人 OTP 圖片
+      description: 僅依工作階段識別本人，禁止指定其他帳號。讀取不可變更綁定。相同的禁止快取規則也適用圖片本身。
+      responses:
+        '200':
+          description: 操作成功。
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/OwnQrCode' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /accounts:
+    get:
+      tags: [帳號]
+      operationId: listAccounts
+      summary: 分頁讀取帳號
+      description: 禁止在列表回傳密碼、OTP 種子或 QR 圖片。
+      parameters:
+        - name: page
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+          example: 1
+        - name: pageSize
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 1000 }
+          example: 25
+      responses:
+        '200':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/AccountsPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [帳號]
+      operationId: createAccount
+      summary: 新增帳號
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateAccount' }
+            example: {"username": "demo.user", "name": "測試員", "password": "<初始密碼>", "level": "0", "robot": false}
+      responses:
+        '201':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Created' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /accounts/{id}:
+    patch:
+      tags: [帳號]
+      operationId: updateAccount
+      summary: 更新可編輯的帳號欄位
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+          example: "101"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateAccount' }
+            example: {"name": "測試員", "active": true, "otpEnabled": true, "robot": false}
+      responses:
+        '204':
+          description: 操作完成，無回應本文。
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [帳號]
+      operationId: deleteAccount
+      summary: 刪除帳號
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+          example: "101"
+      responses:
+        '204':
+          description: 操作完成，無回應本文。
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /groups:
+    get:
+      tags: [群組權限]
+      operationId: listGroups
+      summary: 分頁讀取群組
+      parameters:
+        - name: page
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+          example: 1
+        - name: pageSize
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 1000 }
+          example: 25
+      responses:
+        '200':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/GroupsPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [群組權限]
+      operationId: createGroup
+      summary: 新增群組
+      description: 回傳的 id 為群組 UUID。
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateGroup' }
+            example: {"name": "稽核組"}
+      responses:
+        '201':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Created' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /groups/{groupId}:
+    delete:
+      tags: [群組權限]
+      operationId: deleteGroup
+      summary: 刪除指定 UUID 的群組
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+        - name: groupId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+          example: "group-1"
+      responses:
+        '204':
+          description: 操作完成，無回應本文。
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+    get:
+      tags: [群組權限]
+      operationId: getGroup
+      summary: 讀取群組權限樹和成員
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+          example: "group-1"
+      responses:
+        '200':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/GroupDetail' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /groups/{groupId}/permissions:
+    put:
+      tags: [群組權限]
+      operationId: replacePermissions
+      summary: 取代群組完整權限樹
+      description: 保留原始節點識別欄，送出所有頁面的完整權限，不修改成員。
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+        - name: groupId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+          example: "group-1"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdatePermissions' }
+            example: {"permissions": [{"label": "主系统", "id": 1, "children": [{"label": "帐号管理", "level": "1", "code": 10}]}]}
+      responses:
+        '204':
+          description: 操作完成，無回應本文。
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /groups/{groupId}/members:
+    put:
+      tags: [群組權限]
+      operationId: replaceMembers
+      summary: 取代群組完整成員名單
+      description: 送成員 UUID 陣列，空陣列代表清空。200 回傳完整名單，204 時重新讀取群組。
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+        - name: groupId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+          example: "group-1"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateMembers' }
+            example: {"memberIds": ["1", "2"]}
+      responses:
+        '200':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Membership' }
+        '204':
+          description: 已儲存，須重新讀取群組。
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /domains:
+    get:
+      tags: [域名]
+      operationId: listDomains
+      summary: 列出可管理的域名
+      responses:
+        '200':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Domain' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [域名]
+      operationId: createDomain
+      summary: 新增域名
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DomainInput' }
+            example: {"systemId": "main", "usage": "backend", "host": "admin.example.com"}
+      responses:
+        '201':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Created' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /domains/{id}:
+    put:
+      tags: [域名]
+      operationId: updateDomain
+      summary: 更新域名
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+          example: "1"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DomainInput' }
+            example: {"systemId": "main", "usage": "backend", "host": "admin.example.com"}
+      responses:
+        '204':
+          description: 操作完成，無回應本文。
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /domains/checks:
+    post:
+      tags: [域名]
+      operationId: checkDomains
+      summary: 檢測全部授權域名
+      description: 檢測完成後回 204，前端重讀列表。只可檢測已授權目標。
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+      responses:
+        '204':
+          description: 操作完成，無回應本文。
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /domains/{id}/certificate:
+    put:
+      tags: [域名]
+      operationId: configureCertificate
+      summary: 為指定域名配置憑證
+      description: 完成後重新讀取 certificate 狀態。
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+          example: "1"
+      responses:
+        '204':
+          description: 操作完成，無回應本文。
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /settings/frontends:
+    get:
+      tags: [網站設定]
+      operationId: listSites
+      summary: 讀取前台開關清單
+      responses:
+        '200':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Site' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /settings/frontend:
+    patch:
+      tags: [網站設定]
+      operationId: updateFrontend
+      summary: 更新單站前台開關
+      description: 多站且無唯一目標時必須拒絕寫入。
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateFrontend' }
+            example: {"disabled": false}
+      responses:
+        '204':
+          description: 操作完成，無回應本文。
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /settings/site:
+    get:
+      tags: [網站設定]
+      operationId: getSiteSettings
+      summary: 讀取站台時區及鎖定狀態
+      description: 禁止回傳機器人密鑰。
+      responses:
+        '200':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/SiteSettings' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [網站設定]
+      operationId: updateSiteSettings
+      summary: 更新時區或機器人密鑰
+      description: 省略 robotKey 時必須保留原值。時區已鎖定時只能送原時區。
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateSettings' }
+            example: {"timeZone": "2"}
+      responses:
+        '204':
+          description: 操作完成，無回應本文。
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /ip-allowlist:
+    get:
+      tags: [IP 白名單]
+      operationId: listIps
+      summary: 讀取白名單與已刪除資料
+      parameters:
+        - name: deleted
+          in: query
+          required: true
+          schema: { type: boolean }
+          example: false
+        - name: enabled
+          in: query
+          required: false
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/IpEntry' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [IP 白名單]
+      operationId: createIp
+      summary: 新增 IPv4 或 IPv6 白名單
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateIp' }
+            example: {"ip": "192.0.2.88"}
+      responses:
+        '201':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Created' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /ip-allowlist/status:
+    get:
+      tags: [IP 白名單]
+      operationId: getIpStatus
+      summary: 讀取白名單總開關
+      responses:
+        '200':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/EnabledInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [IP 白名單]
+      operationId: setIpStatus
+      summary: 設定白名單總開關
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EnabledInput' }
+            example: {"enabled": true}
+      responses:
+        '204':
+          description: 操作完成，無回應本文。
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /ip-allowlist/{id}:
+    patch:
+      tags: [IP 白名單]
+      operationId: updateIp
+      summary: 設定單筆白名單開關
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+          example: "1"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EnabledInput' }
+            example: {"enabled": false}
+      responses:
+        '204':
+          description: 操作完成，無回應本文。
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /ip-allowlist/batch-delete:
+    post:
+      tags: [IP 白名單]
+      operationId: removeIps
+      summary: 刪除一筆或多筆白名單
+      parameters:
+        - $ref: '#/components/parameters/RequestedWith'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RemoveIps' }
+            example: {"ids": ["1", "2"]}
+      responses:
+        '204':
+          description: 操作完成，無回應本文。
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /logs/logins:
+    get:
+      tags: [日誌與監控]
+      operationId: listLoginLogs
+      summary: 分頁讀取登入日誌
+      description: 只計入登入事件，排除登出後才計算總數和分頁。
+      parameters:
+        - name: page
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+          example: 1
+        - name: pageSize
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 1000 }
+          example: 10
+      responses:
+        '200':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/LoginsPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /logs/operations:
+    get:
+      tags: [日誌與監控]
+      operationId: listOperationLogs
+      summary: 搜尋主系統操作日誌
+      description: 只包含主系統。日期以站台時區計算，含結束日。action 1 新增、2 修改、3 刪除。敏感欄位必須在伺服器端遮蔽。
+      parameters:
+        - name: page
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+          example: 1
+        - name: pageSize
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 1000 }
+          example: 25
+        - name: startDate
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/Date' }
+        - name: endDate
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/Date' }
+        - name: username
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/NonEmpty' }
+        - name: ip
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/NonEmpty' }
+        - name: menuId
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/Id' }
+        - name: action
+          in: query
+          required: false
+          schema: { type: string, enum: ["1", "2", "3"] }
+      responses:
+        '200':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/OperationsPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+  /robots:
+    get:
+      tags: [日誌與監控]
+      operationId: listRobots
+      summary: 讀取機器人連線狀態
+      responses:
+        '200':
+          description: 操作成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Robot' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        'default': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: pr6_session
+      description: 由同來源後端建立的 HttpOnly 工作階段，瀏覽器自動攜帶。
+  parameters:
+    RequestedWith:
+      name: X-Requested-With
+      in: header
+      required: true
+      schema: { type: string, const: XMLHttpRequest }
+      description: 後端必須比對寫入來源，並拒絕缺少這個標頭的寫入。
+  headers:
+    SessionCookie:
+      description: 登入建立，登出時設 Max-Age=0。Path=/api/v1，HttpOnly、Secure、SameSite=Lax。
+      schema: { type: string }
+    NoStore:
+      schema: { type: string, const: no-store }
+  responses:
+    Unauthenticated:
+      description: 登入驗證失敗或工作階段失效。
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Forbidden:
+      description: 權限不足或來源不符。
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Error:
+      description: 其他錯誤，例如 404 查無資料、409 狀態衝突、422 欄位錯誤或 5xx。
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+  schemas:
+    Id:
+      type: string
+      pattern: '^[a-zA-Z0-9_-]+$'
+      description: 不透明識別碼。以字串傳送，不接受路徑分隔符號。
+    NonEmpty:
+      type: string
+      minLength: 1
+    Password:
+      type: string
+      minLength: 1
+      writeOnly: true
+      description: 僅供提交，禁止記入日誌及回傳。
+    NullableText:
+      type: [string, 'null']
+    Date:
+      type: string
+      format: date
+      description: 站台時區的日期，起日和迄日均計入。
+    Address:
+      type: string
+      anyOf:
+        - { type: string, format: ipv4 }
+        - { type: string, format: ipv6 }
+    Host:
+      type: string
+      minLength: 3
+      maxLength: 261
+      pattern: '^(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?::[0-9]{1,5})?$'
+      description: 小寫 DNS 名稱，可含前置萬用字元以及 1 到 65535 的連接埠。主機名長度上限 253。最後一段須有英文字母。
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, minLength: 1 }
+            message: { type: string, minLength: 1, description: 可直接顯示的簡體中文訊息。 }
+      examples:
+        - { error: { code: FORBIDDEN, message: 没有操作权限 } }
+
+    LoginInput:
+      type: object
+      additionalProperties: false
+      required: [username, password, otp]
+      properties:
+        username: { $ref: '#/components/schemas/NonEmpty' }
+        password: { $ref: '#/components/schemas/Password' }
+        otp: { type: string, writeOnly: true, description: 保留前導零，無 OTP 時送空字串。 }
+
+    Session:
+      type: object
+      required: [username, level, mustChangePassword]
+      properties:
+        username: { $ref: '#/components/schemas/NonEmpty' }
+        level: { $ref: '#/components/schemas/Id' }
+        mustChangePassword: { type: boolean }
+
+    SourceIp:
+      type: object
+      required: [ip]
+      properties:
+        ip: { $ref: '#/components/schemas/Address' }
+
+    ServerTime:
+      type: object
+      required: [zone, unixTime]
+      properties:
+        zone: { $ref: '#/components/schemas/NonEmpty' }
+        unixTime: { type: integer, minimum: 1 }
+
+    System:
+      type: object
+      required: [uuid, name]
+      properties:
+        uuid: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        englishName: { $ref: '#/components/schemas/NullableText' }
+        indexUrl: { $ref: '#/components/schemas/NullableText' }
+
+    MenuItem:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string }
+        level: { type: string, enum: ["0", "1", "2"] }
+
+    MenuSection:
+      type: object
+      required: [children]
+      properties:
+        children: { type: array, items: { $ref: '#/components/schemas/MenuItem' } }
+
+    Menu:
+      type: object
+      required: [sidebar]
+      properties:
+        sidebar: { type: array, items: { $ref: '#/components/schemas/MenuSection' } }
+
+    Dashboard:
+      type: object
+      properties:
+        majorError: { $ref: '#/components/schemas/NullableText' }
+
+    PasswordInput:
+      type: object
+      additionalProperties: false
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { $ref: '#/components/schemas/Password' }
+        newPassword: { $ref: '#/components/schemas/Password' }
+
+    SuperPasswordInput:
+      type: object
+      additionalProperties: false
+      required: [password, currentSuperPassword, newSuperPassword]
+      properties:
+        password: { $ref: '#/components/schemas/Password' }
+        currentSuperPassword: { $ref: '#/components/schemas/Password' }
+        newSuperPassword: { $ref: '#/components/schemas/Password' }
+
+    OwnQrCode:
+      type: object
+      required: [image]
+      properties:
+        image: { type: string, minLength: 1, description: 僅限本人，同來源圖片路徑或點陣圖 data URL。 }
+
+    Account:
+      type: object
+      required: [id, username, name, level, active, otpEnabled, robot]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        username: { $ref: '#/components/schemas/NonEmpty' }
+        name: { type: string }
+        level: { $ref: '#/components/schemas/Id' }
+        active: { type: boolean }
+        otpEnabled: { type: boolean }
+        robot: { type: boolean }
+        lastIp: { $ref: '#/components/schemas/NullableText' }
+        lastLoginAt: { $ref: '#/components/schemas/NullableText' }
+        updatedAt: { $ref: '#/components/schemas/NullableText' }
+
+    CreateAccount:
+      type: object
+      additionalProperties: false
+      required: [username, password, name, level, robot]
+      properties:
+        username: { $ref: '#/components/schemas/NonEmpty' }
+        password: { $ref: '#/components/schemas/Password' }
+        name: { $ref: '#/components/schemas/NonEmpty' }
+        level: { type: string, enum: ["0", "99"] }
+        robot: { type: boolean }
+
+    UpdateAccount:
+      type: object
+      additionalProperties: false
+      required: [name, active, otpEnabled, robot]
+      properties:
+        name: { $ref: '#/components/schemas/NonEmpty' }
+        active: { type: boolean }
+        otpEnabled: { type: boolean }
+        robot: { type: boolean }
+
+    Created:
+      type: object
+      required: [id]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+
+    Group:
+      type: object
+      required: [uuid, name]
+      properties:
+        uuid: { $ref: '#/components/schemas/Id' }
+        name: { $ref: '#/components/schemas/NonEmpty' }
+
+    CreateGroup:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { $ref: '#/components/schemas/NonEmpty' }
+
+    Member:
+      type: object
+      required: [id, uuid, username]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        uuid: { $ref: '#/components/schemas/Id' }
+        username: { $ref: '#/components/schemas/NonEmpty' }
+
+    Membership:
+      type: object
+      required: [availableMembers, members]
+      properties:
+        availableMembers: { type: array, items: { $ref: '#/components/schemas/Member' } }
+        members: { type: array, items: { $ref: '#/components/schemas/Member' } }
+
+    PermissionLeaf:
+      type: object
+      additionalProperties: true
+      required: [label, level]
+      properties:
+        id: { type: [integer, string] }
+        code: { type: [integer, string] }
+        label: { type: string }
+        level: { type: string, enum: ["0", "1", "2"] }
+
+    PermissionSection:
+      type: object
+      additionalProperties: true
+      required: [label]
+      properties:
+        id: { type: [integer, string] }
+        code: { type: [integer, string] }
+        label: { type: string }
+        level: { type: string, enum: ["", "0", "1", "2"] }
+        children: { type: array, items: { $ref: '#/components/schemas/PermissionLeaf' } }
+      description: 無子項時必須提供有效層級。子項混合時父層用空字串。
+      if:
+        not:
+          required: [children]
+          properties:
+            children: { type: array, minItems: 1 }
+      then:
+        additionalProperties: true
+        required: [level]
+        properties:
+          level: { enum: ['0', '1', '2'] }
+
+    PermissionSystem:
+      type: object
+      additionalProperties: true
+      required: [label, children]
+      properties:
+        id: { type: [integer, string] }
+        code: { type: [integer, string] }
+        label: { type: string }
+        children: { type: array, items: { $ref: '#/components/schemas/PermissionSection' } }
+
+    GroupDetail:
+      type: object
+      required: [name, permissions]
+      properties:
+        name: { $ref: '#/components/schemas/NonEmpty' }
+        permissions: { type: array, items: { $ref: '#/components/schemas/PermissionSystem' } }
+        availableMembers: { type: array, items: { $ref: '#/components/schemas/Member' } }
+        members: { type: array, items: { $ref: '#/components/schemas/Member' } }
+      dependentRequired:
+        availableMembers: [members]
+        members: [availableMembers]
+
+    UpdatePermissions:
+      type: object
+      additionalProperties: false
+      required: [permissions]
+      properties:
+        permissions: { type: array, items: { $ref: '#/components/schemas/PermissionSystem' } }
+
+    UpdateMembers:
+      type: object
+      additionalProperties: false
+      required: [memberIds]
+      properties:
+        memberIds: { type: array, uniqueItems: true, items: { $ref: '#/components/schemas/Id' } }
+
+    Site:
+      type: object
+      required: [name, disabled]
+      properties:
+        name: { type: string }
+        disabled: { type: boolean }
+
+    UpdateFrontend:
+      type: object
+      additionalProperties: false
+      required: [disabled]
+      properties:
+        disabled: { type: boolean }
+
+    SiteSettings:
+      type: object
+      required: [timeZone, timeZoneLocked]
+      properties:
+        timeZone: { type: string, enum: ["1", "2", "3", "4"] }
+        timeZoneLocked: { type: boolean }
+
+    UpdateSettings:
+      type: object
+      additionalProperties: false
+      required: [timeZone]
+      properties:
+        timeZone: { type: string, enum: ["1", "2", "3", "4"] }
+        robotKey: { $ref: '#/components/schemas/Password' }
+
+    EnabledInput:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+
+    IpEntry:
+      type: object
+      required: [id, ip, enabled]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        ip: { $ref: '#/components/schemas/Address' }
+        enabled: { type: boolean }
+        createdBy: { $ref: '#/components/schemas/NullableText' }
+        updatedBy: { $ref: '#/components/schemas/NullableText' }
+
+    CreateIp:
+      type: object
+      additionalProperties: false
+      required: [ip]
+      properties:
+        ip: { $ref: '#/components/schemas/Address' }
+
+    RemoveIps:
+      type: object
+      additionalProperties: false
+      required: [ids]
+      properties:
+        ids: { type: array, minItems: 1, uniqueItems: true, items: { $ref: '#/components/schemas/Id' } }
+
+    LoginEvent:
+      type: object
+      required: [username, createdAt]
+      properties:
+        username: { type: string }
+        ip: { $ref: '#/components/schemas/NullableText' }
+        createdAt: { type: string }
+
+    Change:
+      type: object
+      required: [label]
+      properties:
+        label: { type: string }
+        before: { $ref: '#/components/schemas/NullableText' }
+        after: { $ref: '#/components/schemas/NullableText' }
+        kind: { $ref: '#/components/schemas/NullableText' }
+
+    OperationEvent:
+      type: object
+      required: [id, username, createdAt, menu, action, changes]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        username: { type: string }
+        ip: { $ref: '#/components/schemas/NullableText' }
+        createdAt: { type: string }
+        menu: { type: string }
+        action: { type: string, enum: ["1", "2", "3"] }
+        changes: { type: array, items: { $ref: '#/components/schemas/Change' } }
+
+    Robot:
+      type: object
+      required: [username, online]
+      properties:
+        username: { type: string }
+        name: { $ref: '#/components/schemas/NullableText' }
+        online: { type: boolean }
+
+    AccountsPage:
+      type: object
+      required: [total, items]
+      properties:
+        total: { type: integer, minimum: 0 }
+        items: { type: array, items: { $ref: '#/components/schemas/Account' } }
+
+    GroupsPage:
+      type: object
+      required: [total, items]
+      properties:
+        total: { type: integer, minimum: 0 }
+        items: { type: array, items: { $ref: '#/components/schemas/Group' } }
+
+    LoginsPage:
+      type: object
+      required: [total, items]
+      properties:
+        total: { type: integer, minimum: 0 }
+        items: { type: array, items: { $ref: '#/components/schemas/LoginEvent' } }
+
+    OperationsPage:
+      type: object
+      required: [total, items]
+      properties:
+        total: { type: integer, minimum: 0 }
+        items: { type: array, items: { $ref: '#/components/schemas/OperationEvent' } }
+
+    DomainInput:
+      type: object
+      additionalProperties: false
+      required: [systemId, usage, host]
+      properties:
+        systemId: { $ref: '#/components/schemas/Id' }
+        usage: { type: string, enum: ["frontend", "backend", "api"] }
+        host: { $ref: '#/components/schemas/Host' }
+
+    Domain:
+      type: object
+      required: [id, systemId, usage, host, certificate, status]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        systemId: { $ref: '#/components/schemas/Id' }
+        usage: { type: string, enum: ["frontend", "backend", "api"] }
+        host: { $ref: '#/components/schemas/Host' }
+        certificate: { type: boolean }
+        status: { type: string, enum: ["unchecked", "ok", "error"] }
+        checkedAt: { $ref: '#/components/schemas/NullableText' }

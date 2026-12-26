@@ -38,20 +38,18 @@ test('帐号清单、分页、新增、编辑与删除', async ({ page }) => {
   await screenshot(page, 'edit')
   await expect(page.locator('#password')).toHaveCount(0)
   await page.locator('#nickname').fill('保留繁體姓名')
-  state.failOnce = 'admin.edit'
+  state.failOnce = 'updateAccount'
   await clickButton(page, '送出')
   await expect(page.getByRole('dialog')).toContainText('测试保存失败')
   await expect(page.locator('#nickname')).toHaveValue('保留繁體姓名')
   await submitDialog(page)
   await expect(page.locator('tbody')).toContainText('保留繁體姓名')
-  expect([...state.calls].reverse().find((c) => c.func === 'edit')).toEqual({
-    mod: 'sys',
-    app: 'admin',
-    func: 'edit',
+  expect([...state.calls].reverse().find((c) => c.operation === 'updateAccount')).toEqual({
+    operation: 'updateAccount',
     id: '102',
-    is_disable: '0',
-    otp_disable: '0',
-    is_robot: '0',
+    active: true,
+    otpEnabled: true,
+    robot: false,
     name: '保留繁體姓名',
   })
   await clickButton(page, '新增')
@@ -110,7 +108,7 @@ test('跨分页权限草稿、独立更新成员与失败重试', async ({ page 
   await page.locator('.el-transfer__buttons button').last().click()
   await expect(selected).toHaveCount(9)
   await submitDialog(page)
-  expect(state.calls.find((c) => c.func === 'groupUpdateUsers')).not.toHaveProperty('authBar')
+  expect(state.calls.find((c) => c.operation === 'replaceMembers')).not.toHaveProperty('permissions')
   await clickButton(page, '帐号管理')
   await expect(selected).toHaveCount(9)
   await page.keyboard.press('Escape')
@@ -119,15 +117,15 @@ test('跨分页权限草稿、独立更新成员与失败重试', async ({ page 
   await page.getByRole('link', { name: '权限管理' }).click()
   await clickButton(page, '取消')
   await expect(radio(page, '超级密码 唯读')).toBeChecked()
-  state.failOnce = 'groupauth.groupUpdateMenu'
+  state.failOnce = 'replacePermissions'
   await clickButton(page, '送出')
   await expect(page.locator('.form-error')).toContainText('测试保存失败')
   await clickButton(page, '送出')
   await expect(page.getByText('保存成功', { exact: true }).first()).toBeVisible()
   await expect(page.getByText('尚未保存')).toHaveCount(0)
-  const body = [...state.calls].reverse().find((c) => c.func === 'groupUpdateMenu')
-  expect(body).not.toHaveProperty('addedUsers')
-  expect(body?.authBar).toHaveLength(3)
+  const body = [...state.calls].reverse().find((c) => c.operation === 'replacePermissions')
+  expect(body).not.toHaveProperty('memberIds')
+  expect(body?.permissions).toHaveLength(3)
   await page.reload()
   await expect(radio(page, '超级密码 唯读')).toBeChecked()
   await page.getByRole('tab', { name: '消除系统' }).click()
@@ -180,16 +178,16 @@ test('成员写入只返回成功时重新读取，保留权限草稿', async ({
   await page.locator('.el-transfer__buttons button').first().click()
   await submitDialog(page)
   await expect(radio(page, '帐号管理 唯读')).toBeChecked()
-  const calls = state.calls.filter((c) => c.app === 'groupauth')
-  expect(calls.map((c) => c.func)).toEqual(['getGroupNewInfo', 'groupUpdateUsers', 'getGroupNewInfo'])
-  expect(calls[1]?.addedUsers).toHaveLength(7)
+  const calls = state.calls.filter((c) =>
+    ['getGroup', 'replaceMembers', 'replacePermissions'].includes(c.operation),
+  )
+  expect(calls.map((c) => c.operation)).toEqual(['getGroup', 'replaceMembers', 'getGroup'])
+  expect(calls[1]?.memberIds).toHaveLength(7)
   await clickButton(page, '帐号管理')
   await expect(panels.last().locator('.el-transfer-panel__item')).toHaveCount(7)
 })
 test('本人二维码弹窗关闭时清除图像，其他帐号不显示绑定入口', async ({ page }) => {
   const state = await attachBackend(page)
-  state.users[0]!.qrcode = '/__test__/qr'
-  state.users[1]!.qrcode = '/__test__/other'
   let otherRequested = false
   await page.route('**/__test__/other', async (route) => {
     otherRequested = true
@@ -206,32 +204,33 @@ test('本人二维码弹窗关闭时清除图像，其他帐号不显示绑定�
   )
   await page.goto('/admin_setup')
   await expect(page.getByRole('button', { name: '绑定OTP' })).toHaveCount(1)
+  expect(state.calls.filter((c) => c.operation === 'getOwnQr')).toHaveLength(0)
   await clickButton(page, '绑定OTP')
   await expect(page.locator('img[alt="本人绑定二维码"]')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.locator('img[alt="本人绑定二维码"]')).toHaveCount(0)
+  expect(state.calls.filter((c) => c.operation === 'getOwnQr')).toEqual([{ operation: 'getOwnQr' }])
   expect(otherRequested).toBe(false)
 })
-test('未通过登录验证时返回旧系统登录页，不加载帐号清单', async ({ page }) => {
+test('未通过登录验证时返回登录页，不加载帐号清单', async ({ page }) => {
   const state = await attachBackend(page)
-  state.failOnce = 'login.connect'
+  state.failOnce = 'getSession'
   await page.route('**/__test__/login', (route) =>
     route.fulfill({ contentType: 'text/plain', body: '登录' }),
   )
   await page.goto('/admin_setup')
   await expect(page).toHaveURL(/__test__\/login$/)
-  expect(state.calls.map((c) => c.func)).toEqual(['connect'])
+  expect(state.calls.map((c) => c.operation)).toEqual(['getSession'])
 })
 
 // 控制回應順序，不用固定等待時間猜測網路延遲。
-async function holdRequest(page: Page, operation: string) {
+async function holdRequest(page: Page, operation: 'getGroup' | 'replacePermissions') {
   let captured!: (route: Route) => void
   const pending = new Promise<Route>((resolve) => {
     captured = resolve
   })
-  const path = '**/__test__/api'
+  const path = operation === 'getGroup' ? '**/api/v1/groups/*' : '**/api/v1/groups/*/permissions'
   async function hold(route: Route) {
-    if (!route.request().postData()?.includes(operation)) return route.fallback()
     await page.unroute(path, hold)
     captured(route)
   }
@@ -242,7 +241,7 @@ async function holdRequest(page: Page, operation: string) {
 test('切换群组后取消旧请求，迟到的权限与成员不覆盖当前群组', async ({ page }) => {
   await attachBackend(page)
   await page.goto('/page_setup')
-  const { pending } = await holdRequest(page, 'getGroupNewInfo')
+  const { pending } = await holdRequest(page, 'getGroup')
   await clickButton(page, '修改 运营管理组')
   const held = await pending
   const cancelled = page.waitForEvent('requestfailed', (req) => req === held.request())
@@ -265,10 +264,10 @@ test('权限保存逾时不重复写入，保留草稿供确认后重试', async
   const state = await attachBackend(page)
   await page.goto('/page_setup_content?uuid=group-1&name=team')
   await radio(page, '帐号管理 唯读').check()
-  const { pending } = await holdRequest(page, 'groupUpdateMenu')
+  const { pending } = await holdRequest(page, 'replacePermissions')
   const writes: string[] = []
   page.on('request', (req) => {
-    if (req.postData()?.includes('groupUpdateMenu')) writes.push(req.url())
+    if (req.method() === 'PUT' && req.url().endsWith('/permissions')) writes.push(req.url())
   })
   const submit = page.getByRole('button', { name: '送出' })
   await submit.evaluate((button) => {
@@ -287,30 +286,27 @@ test('权限保存逾时不重复写入，保留草稿供确认后重试', async
   await expect(page.getByText('保存成功', { exact: true }).first()).toBeVisible()
   await expect(page.getByText('尚未保存')).toHaveCount(0)
   expect(writes).toHaveLength(2)
-  expect(state.calls.filter((c) => c.func === 'groupUpdateMenu')).toHaveLength(1)
+  expect(state.calls.filter((c) => c.operation === 'replacePermissions')).toHaveLength(1)
 })
 
-test('登出成功后清除旧系统登录状态并回到登录页', async ({ page }) => {
+test('登出成功後清除工作階段並回到登入頁', async ({ page }) => {
   const state = await attachBackend(page)
   await page.route('**/__test__/login', (route) =>
     route.fulfill({ contentType: 'text/plain', body: '登录' }),
   )
   await page.goto('/admin_setup')
-  await page.context().addCookies([{ name: 'token', value: crypto.randomUUID(), url: page.url() }])
-  state.failOnce = 'login.logout'
+  state.failOnce = 'logout'
   await page.locator('button.user').click()
   await page.getByText('登出', { exact: true }).click()
   await expect(page.getByText('测试保存失败')).toBeVisible()
   await expect(page).toHaveURL(/admin_setup$/)
-  expect((await page.context().cookies()).map((c) => c.name)).toEqual(
-    expect.arrayContaining(['username', 'level', 'token']),
-  )
+  expect((await page.context().cookies()).map((c) => c.name)).toEqual(['pr6_session'])
   await page.locator('button.user').click()
   await page.getByText('登出', { exact: true }).click()
   await expect(page).toHaveURL(/__test__\/login$/)
-  expect(state.calls.filter((c) => c.func === 'logout')).toHaveLength(2)
+  expect(state.calls.filter((c) => c.operation === 'logout')).toHaveLength(2)
   const keys = (await page.context().cookies()).map((c) => c.name)
-  expect(keys).not.toContain('token')
+  expect(keys).not.toContain('pr6_session')
   expect(keys).not.toContain('username')
   expect(keys).not.toContain('level')
 })

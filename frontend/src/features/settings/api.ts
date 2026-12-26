@@ -6,16 +6,16 @@ export async function loadSites(signal: AbortSignal) {
   return decode(siteList, data)
 }
 export async function updateSite(value: '0' | '1') {
-  await request(commands.updateSite, { req_disable: value })
+  await request(commands.updateSite, { disabled: value === '1' })
 }
 export async function systemSettings(signal: AbortSignal) {
   const result = await request(commands.settings, {}, signal)
-  const { time_zone, edit_date } = decode(settingsResult, result)
+  const { timeZone, timeZoneLocked } = decode(settingsResult, result)
   return {
-    zone: String(time_zone ?? ''),
-    locked: edit_date !== '',
+    zone: timeZone,
+    locked: timeZoneLocked,
   }
 }
 export async function updateSettings(zone: '1' | '2' | '3' | '4', key: string) {
-  await request(commands.updateSettings, { time_zone: zone, ...(key ? { robotkey: key } : {}) })
+  await request(commands.updateSettings, { timeZone: zone, ...(key ? { robotKey: key } : {}) })
 }

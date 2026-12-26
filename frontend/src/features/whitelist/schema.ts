@@ -1,25 +1,27 @@
 import { z } from 'zod'
-import { command, bit, nonEmpty } from '@/shared/api/command'
-import { identifier } from '@/shared/api/page'
+import { command, id } from '@/shared/api/command'
 
 export const ipAddress = z.union([z.ipv4(), z.ipv6()])
 export const commands = {
-  list: command('ipset', 'list', { open: z.enum(['0', '1', '2']), type: bit }),
-  switchState: command('ipset', 'switchstat', {}),
-  setEnabled: command('ipset', 'switch', { stat: bit }),
-  edit: command('ipset', 'edit', { ip: nonEmpty, id: nonEmpty, open: bit }),
-  create: command('ipset', 'create', { ip: ipAddress }),
-  remove: command('ipset', 'multidel', { list: z.array(nonEmpty).min(1) }),
+  list: command('listIps', { deleted: z.boolean(), enabled: z.boolean().optional() }),
+  switchState: command('getIpStatus', {}),
+  setEnabled: command('setIpStatus', { enabled: z.boolean() }),
+  edit: command('updateIp', { id, enabled: z.boolean() }),
+  create: command('createIp', { ip: ipAddress }),
+  remove: command('removeIps', {
+    ids: z
+      .array(id)
+      .min(1)
+      .refine((ids) => new Set(ids).size === ids.length),
+  }),
 }
-export const state = z
-  .union([z.enum(['0', '1']), z.literal(0), z.literal(1)])
-  .transform((v) => v === '1' || v === 1)
+export const state = z.object({ enabled: z.boolean() }).transform((row) => row.enabled)
 const record = z.object({
-  id: identifier,
-  ip_address: z.string().min(1),
-  create_name: z.string().nullish(),
-  edit_name: z.string().nullish(),
-  open: state.nullish(),
+  id,
+  ip: ipAddress,
+  createdBy: z.string().nullish(),
+  updatedBy: z.string().nullish(),
+  enabled: z.boolean(),
 })
 export type IpRow = z.output<typeof record>
 export const ipRows = z.array(record)

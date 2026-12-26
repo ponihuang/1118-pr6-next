@@ -12,17 +12,13 @@ export type CreateAccount = {
   robot: boolean
 }
 export type EditAccount = { id: string; name: string; active: boolean; otp: boolean; robot: boolean }
-const bit = (value: boolean) => (value ? '1' : '0')
-
 export function newFields(input: CreateAccount): Fields<typeof commands.create> {
   return {
     username: input.username.trim(),
-    pasw: input.password,
+    password: input.password,
     name: input.name.trim(),
     level: input.level,
-    is_robot: bit(input.robot),
-    is_enable_supw: '0',
-    supw_admin: '0',
+    robot: input.robot,
   }
 }
 
@@ -30,9 +26,9 @@ export function editFields(input: EditAccount): Fields<typeof commands.edit> {
   return {
     id: input.id,
     name: input.name.trim(),
-    is_robot: bit(input.robot),
-    is_disable: bit(!input.active),
-    otp_disable: bit(!input.otp),
+    robot: input.robot,
+    active: input.active,
+    otpEnabled: input.otp,
   }
 }
 

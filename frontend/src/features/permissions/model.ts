@@ -25,5 +25,5 @@ export function memberFields(data: Membership, keys: string[]) {
   const chosen = new Set(keys)
   const selected = data.people.filter((user) => chosen.has(user.uuid))
   if (selected.length !== chosen.size) throw new Error('Unknown member')
-  return selected.map(({ username, uuid }) => ({ username, uuid }))
+  return selected.map(({ uuid }) => uuid)
 }

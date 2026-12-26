@@ -27,20 +27,20 @@ export function activeSystem(systems: System[], uuid?: string) {
   const matches = systems.filter((system) =>
     uuid
       ? system.uuid === uuid
-      : system.english_name === 'system_setting' ||
-        /(^|\/)system_setting(\/|$)/.test(system.index_url ?? ''),
+      : system.englishName === 'system_setting' ||
+        /(^|\/)system_setting(\/|$)/.test(system.indexUrl ?? ''),
   )
   if (matches.length !== 1) throw new ApiError('无法识别主系统，请检查系统权限或配置 VITE_SYSTEM_UUID')
   return matches[0]!
 }
 
 export function systemUrl(system: System) {
-  if (location.protocol === 'file:') return system.english_name === 'system_setting' ? '#/' : null
-  if (!system.index_url?.startsWith('/') || system.index_url.startsWith('//')) return null
-  const target = new URL('..' + system.index_url, location.href)
+  if (location.protocol === 'file:') return system.englishName === 'system_setting' ? '#/' : null
+  if (!system.indexUrl?.startsWith('/') || system.indexUrl.startsWith('//')) return null
+  const target = new URL('..' + system.indexUrl, location.href)
   if (target.origin !== location.origin) return null
   target.searchParams.set('id', system.uuid)
   target.searchParams.set('name', system.name)
-  target.searchParams.set('ename', system.english_name ?? '')
+  target.searchParams.set('ename', system.englishName ?? '')
   return target.href
 }

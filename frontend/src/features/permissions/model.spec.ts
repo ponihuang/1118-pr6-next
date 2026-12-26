@@ -31,15 +31,15 @@ it('保留伺服器原始節點欄位，接受沒有子項的功能', () => {
     permissionTree.parse([{ label: 'test', children: [{ label: '独立', level: '3' }] }]),
   ).toThrow()
 })
-it('候選及已加入名單的兩種欄位統一為 uuid，提交不帶 id', () => {
+it('僅提交成員 UUID，拒絕未知及重複成員', () => {
   const given = {
-    allowedListUserData: [{ id: 1, username: 'a', uuid: 'first' }],
-    addedUsers: [{ id: '2', user_name: 'b', user_uuid: 'second' }],
+    availableMembers: [{ id: '1', username: 'a', uuid: 'first' }],
+    members: [{ id: '2', username: 'b', uuid: 'second' }],
   }
   const data = membership.parse(given)
   expect(data.selected).toEqual(['second'])
-  expect(memberFields(data, ['first'])).toEqual([{ username: 'a', uuid: 'first' }])
+  expect(memberFields(data, ['first'])).toEqual(['first'])
   expect(memberFields(data, [])).toEqual([])
   expect(() => memberFields(data, ['unknown'])).toThrow()
-  expect(() => membership.parse({ ...given, addedUsers: given.allowedListUserData })).toThrow()
+  expect(() => membership.parse({ ...given, members: given.availableMembers })).toThrow()
 })

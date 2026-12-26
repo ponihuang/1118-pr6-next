@@ -11,7 +11,7 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: false,
     env: {
-      VITE_API_URL: '/__test__/api',
+      VITE_API_URL: '/api/v1',
       VITE_BASE_URL: '/',
       VITE_SYSTEM_UUID: '',
       VITE_LOGIN_URL: '/__test__/login',

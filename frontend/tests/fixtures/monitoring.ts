@@ -1,22 +1,21 @@
 import { initialAccounts } from './accounts'
 export function sampleLogins() {
   return initialAccounts().map((user, i) => ({
-    create_name: String(user.username),
-    client_ip: String(user.last_ip || '192.0.2.17'),
-    create_date:
+    username: String(user.username),
+    ip: String(user.lastIp || '192.0.2.17'),
+    createdAt:
       '2026-12-' +
       String(24 - Math.floor(i / 5)).padStart(2, '0') +
       ' ' +
       String(15 - (i % 5)).padStart(2, '0') +
       ':18:05',
-    action: '登录',
   }))
 }
 
 export function sampleOperations() {
   const changes = [
     {
-      menu_id: 'admin_setup',
+      menuId: 'admin_setup',
       menu: '帐号管理',
       action: '2',
       remark: [
@@ -25,7 +24,7 @@ export function sampleOperations() {
       ],
     },
     {
-      menu_id: 'domain_setup',
+      menuId: 'domain_setup',
       menu: '域名管理',
       action: '1',
       remark: [
@@ -34,7 +33,7 @@ export function sampleOperations() {
       ],
     },
     {
-      menu_id: 'page_setup',
+      menuId: 'page_setup',
       menu: '权限管理',
       action: '2',
       remark: [
@@ -42,9 +41,9 @@ export function sampleOperations() {
         ['网站设置', '只读', '可操作', '1'],
       ],
     },
-    { menu_id: 'whiteip_list', menu: 'IP白名单', action: '3', remark: [['IP', '192.0.2.27']] },
+    { menuId: 'whiteip_list', menu: 'IP白名单', action: '3', remark: [['IP', '192.0.2.27']] },
     {
-      menu_id: 'param_setup',
+      menuId: 'param_setup',
       menu: '网站设置',
       action: '2',
       remark: [
@@ -53,13 +52,17 @@ export function sampleOperations() {
       ],
     },
   ]
-  const rows = sampleLogins().map(({ create_date, create_name, client_ip }, i) => ({
-    mod: 'sys',
-    id: String(1032 - i),
-    create_date,
-    create_name,
-    ip: client_ip,
-    ...changes[i % changes.length]!,
-  }))
-  return [{ ...rows[0]!, mod: 'playertag', id: '1033', menu: '风险设置', menu_id: 'risk' }, ...rows]
+  const rows = sampleLogins().map(({ createdAt, username, ip }, i) => {
+    const { remark, ...change } = changes[i % changes.length]!
+    return {
+      scope: 'main',
+      id: String(1032 - i),
+      createdAt,
+      username,
+      ip,
+      ...change,
+      changes: remark.map(([label, before, after, kind]) => ({ label, before, after, kind })),
+    }
+  })
+  return [{ ...rows[0]!, scope: 'playertag', id: '1033', menu: '风险设置', menuId: 'risk' }, ...rows]
 }

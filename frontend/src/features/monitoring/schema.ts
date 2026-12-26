@@ -1,68 +1,46 @@
 import { z } from 'zod'
-import { command } from '@/shared/api/command'
-import { identifier } from '@/shared/api/page'
+import { command, id, nonEmpty, pageFields } from '@/shared/api/command'
 
-const timestamp = z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)])
+const actions = z.enum(['1', '2', '3'])
 export const commands = {
-  loginLog: command('login', 'log', {
-    page: z.number().int().positive(),
-    rows: z.number().int().positive(),
-  }),
-  status: command('admin', 'status', {}),
-  operations: command('action_log', 'list', {
-    list: z.strictObject({
-      area_start: timestamp,
-      area_end: timestamp,
-      create_name: z.string(),
-      ip: z.string(),
-      menu_id: z.string(),
-      action: z.enum(['', '1', '2', '3']),
-      authority: z.literal(2),
-      limit: z.number().int().positive(),
-      offset: z.number().int().nonnegative(),
-    }),
+  loginLog: command('listLoginLogs', pageFields),
+  status: command('listRobots', {}),
+  operations: command('listOperationLogs', {
+    ...pageFields,
+    startDate: z.iso.date().optional(),
+    endDate: z.iso.date().optional(),
+    username: nonEmpty.optional(),
+    ip: nonEmpty.optional(),
+    menuId: id.optional(),
+    action: actions.optional(),
   }),
 }
 const optional = z.string().nullish()
-export const loginRow = z.object({
-  create_name: z.string(),
-  client_ip: optional,
-  create_date: z.string(),
-  action: optional,
-})
+export const loginRow = z.object({ username: z.string(), ip: optional, createdAt: z.string() })
+export const robotList = z.array(
+  z
+    .object({
+      username: z.string(),
+      name: optional,
+      online: z.boolean(),
+    })
+    .transform(({ online, ...other }) => ({ ...other, status: online ? '1' : '0' })),
+)
 
-const robot = z.object({
+const change = z
+  .object({ label: z.string(), before: optional, after: optional, kind: optional })
+  .transform((item) => {
+    const hidden = /密码|密碼|密[钥鑰]|验证码|驗證碼|password|pasw|secret|token|robotkey|qrcode/i.test(
+      item.label,
+    )
+    return hidden ? { ...item, before: '******', after: '******' } : item
+  })
+export const operationRow = z.object({
+  id,
+  createdAt: z.string(),
   username: z.string(),
-  name: optional,
-  status: z.union([z.literal(0), z.literal(1), z.enum(['0', '1'])]).transform(String),
-})
-export const robotList = z.array(robot)
-const value = z
-  .union([z.string(), z.number(), z.boolean()])
-  .nullish()
-  .transform((v) => String(v ?? ''))
-const remark = z.array(value).transform(([label, before, after, kind]) => {
-  const hidden = /密码|密碼|密[钥鑰]|验证码|驗證碼|password|pasw|secret|token|robotkey|qrcode/i.test(
-    label ?? '',
-  )
-  return { label, before: hidden ? '******' : before, after: hidden ? '******' : after, kind }
-})
-const operation = z.object({
-  id: identifier,
-  create_date: z.string(),
-  create_name: z.string(),
-  ip: z.string().nullish(),
+  ip: optional,
   menu: z.string(),
-  action: z.coerce.string().pipe(z.enum(['1', '2', '3'])),
-  remark: z
-    .array(remark)
-    .nullish()
-    .transform((items) => items ?? []),
-})
-export const operationResult = z.object({
-  total: z
-    .union([z.number(), z.string().regex(/^\d+$/)])
-    .transform(Number)
-    .pipe(z.number().int().nonnegative()),
-  list: z.array(operation),
+  action: actions,
+  changes: z.array(change),
 })

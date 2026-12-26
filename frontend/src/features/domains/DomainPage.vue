@@ -5,19 +5,17 @@ import StatusBadge from '@/shared/ui/StatusBadge.vue'
 import AppTable from '@/shared/ui/AppTable.vue'
 import AppPage from '@/shared/ui/AppPage.vue'
 import { confirmAction } from '@/shared/ui/confirmAction'
-import { ref, inject, computed } from 'vue'
+import { ref, computed } from 'vue'
 import { ElCard, ElInput, ElSelect, ElOption } from 'element-plus'
 import { useSave } from '@/shared/composables/useSave'
 import { useResource } from '@/shared/composables/useResource'
 import { useLocalPage } from '@/shared/composables/useLocalPage'
 import ListPager from '@/shared/ui/ListPager.vue'
 import LoadError from '@/shared/ui/LoadError.vue'
-import { domainService, uses, validHost, type Domain, type SystemOption } from './model'
+import { service } from './api'
+import { uses, validHost, type Domain, type SystemOption } from './model'
 const props = defineProps<{ writable: boolean; systems: SystemOption[] }>()
-const service = inject(domainService, null)
-const { data, loading, error, refresh } = useResource((signal) =>
-  service ? service.domains(signal) : Promise.resolve([]),
-)
+const { data, loading, error, refresh } = useResource((signal) => service.domains(signal))
 const system = ref('')
 const filtered = computed(() =>
   data.value?.filter((row) => !system.value || row.systemId === system.value),
@@ -50,10 +48,6 @@ async function submit() {
     saveError.value = '请填写域名，可包含通配符或端口，不含协议及路径'
     return
   }
-  if (!service) {
-    saveError.value = '未接入域名管理接口，无法保存'
-    return
-  }
   if (await save(() => service.save(value), '保存成功')) {
     draft.value = undefined
     system.value = ''
@@ -62,11 +56,11 @@ async function submit() {
   }
 }
 async function check() {
-  if (!props.writable || !service) return
+  if (!props.writable) return
   if (await save(() => service.check(), '检测完成')) await refresh()
 }
 async function configure(row: Domain) {
-  if (!props.writable || !service) return
+  if (!props.writable) return
   if (!(await confirmAction('确定为「' + row.host + '」配置证书吗？', '配置证书'))) return
   if (await save(() => service.certificate(row.id), '证书配置已提交')) await refresh()
 }
@@ -89,15 +83,12 @@ async function configure(row: Domain) {
           :writable="writable"
           class="push-end"
           type="primary"
-          :disabled="loading || !service || !data?.length || saving"
+          :disabled="loading || !data?.length || saving"
           @click="check"
         >
           检测全部域名
         </PermissionButton>
       </div>
-      <p v-if="!service" class="notice">
-        域名管理接口尚未接入，可预填域名，暂不支持保存、检测或配置证书。
-      </p>
       <p v-if="saveError && !draft" role="alert" class="form-error">{{ saveError }}</p>
       <LoadError v-if="error" :message="error" @retry="refresh" />
       <template v-else>
@@ -146,7 +137,7 @@ async function configure(row: Domain) {
       fixed
       :title="draft.id ? '修改域名' : '新增域名'"
       :error="saveError"
-      :submit-label="service ? '保存' : '检查格式'"
+      submit-label="保存"
       @close="closeDialog"
       :saving="saving"
       @submit="submit"

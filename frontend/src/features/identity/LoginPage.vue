@@ -24,7 +24,7 @@ async function submit() {
   busy.value = true
   error.value = ''
   try {
-    const forced = await signIn(username.value.trim(), password.value, otp.value.trim(), ip.value)
+    const forced = await signIn(username.value.trim(), password.value, otp.value.trim())
     password.value = ''
     await router.replace(forced ? '/change_password' : '/')
   } catch (e) {

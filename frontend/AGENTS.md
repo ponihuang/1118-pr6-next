@@ -19,10 +19,10 @@
 
 ## API 與資料
 
-- 功能的 `schema.ts` 匯出 `commands`，以 `shared/api/command.ts` 的 `command` 與 Zod 定義送出欄位。共用導覽指令放 `src/app/schema.ts`。請求型別從 schema 推導，保留既有欄位名稱、數字或字串、空字串及省略欄位的差別。
-- 在功能的 `api.ts` 或該功能的專用 API 檔呼叫 `request`。回應先經 `decode` 或 `parsePage` 驗證再使用。不得直接呼叫 Axios、fetch 或自行編碼 JDATA。新的介面先核對 API 文件，尚未確認的服務保持明確未接入狀態。
-- 讀取支援 AbortSignal。避免遲到的回應覆蓋新資料。寫入避免重複送出，逾時先核對結果。不要記錄密碼、Token、OTP、密鑰或 QR 圖片。
-- API 有異動時，核對倉庫的 `doc/API.md` 對應頁面與範例。測試資料放 `tests/fixtures/`，離線預覽放 `tests/demo/`。正式入口不可引用測試資料。
+- 以 `../doc/openapi.yaml` 為串接契約，`../doc/API.md` 為操作說明。規格有變動時先協調前後端，再執行 `npm run api:generate` 和 `npm run api:check`，一併檢查產生的 `src/shared/api/openapi.d.ts`、`endpoints.ts`。不要手動修改產生檔。
+- 在功能的 `schema.ts` 匯出 `commands`，使用 `command(operationId, shape)` 對照 OpenAPI 的路徑、查詢及 JSON 欄位，並用 Zod 驗證實際值。共用導覽放在 `src/app/schema.ts`。在對應的 `api.ts` 呼叫 `request`，回應先用 `decode` 或 `parsePage` 驗證。不得在元件自行呼叫 Axios、fetch 或拼接 API 路徑。
+- 主系統使用同來源 `/api/v1` 和伺服器管理的 HttpOnly Cookie。讀取支援 AbortSignal，避免逾時或遲到的回應覆蓋新資料。寫入防重複，逾時先核對結果。不要記錄登入憑證、密碼、OTP、密鑰或 QR 圖片。
+- 模擬服務放 `tests/fixtures/`，離線預覽放 `tests/demo/`。正式入口不可引用測試資料。測試只依賴 OpenAPI 契約，不解析 Markdown 排版。
 
 ## 驗證
 

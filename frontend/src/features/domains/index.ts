@@ -1,5 +1,4 @@
 import type { FeaturePage } from '@/shared/feature'
-export { domainService, type Domain, type DomainService } from './model'
 
 export const pages = [
   {

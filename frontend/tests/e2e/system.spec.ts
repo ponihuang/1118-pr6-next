@@ -9,6 +9,8 @@ async function shot(page: Page, name: string) {
 test('来源 IP、登录、强制改密、首页告警与个人菜单', async ({ page }) => {
   const data = await attachBackend(page)
   data.forced = true
+  data.signedIn = false
+  await page.context().clearCookies()
   data.majorError = '测试告警'
   await page.goto('/login')
   await expect(page.getByLabel('来源 IP')).toHaveValue('192.0.2.12')
@@ -18,9 +20,15 @@ test('来源 IP、登录、强制改密、首页告警与个人菜单', async ({
   await page.getByLabel('密码').press('Enter')
   await expect(page).toHaveURL(/change_password$/)
   await expect(page.getByText('请先修改密码', { exact: false })).toBeVisible()
+  const session = (await page.context().cookies()).find((c) => c.name === 'pr6_session')
+  expect(session?.httpOnly).toBe(true)
+  expect(session?.path).toBe('/api/v1')
+  expect(data.calls.filter((c) => c.operation === 'login')).toEqual([
+    { operation: 'login', username: 'alex.chen' },
+  ])
   await page.goto('/admin_setup')
   await expect(page).toHaveURL(/change_password$/)
-  expect(data.calls.some((c) => c.func === 'pageList')).toBe(false)
+  expect(data.calls.some((c) => c.operation === 'listAccounts')).toBe(false)
   const next = crypto.randomUUID().replaceAll('-', '')
   await page.getByPlaceholder('请输入旧密码').fill(crypto.randomUUID())
   await page.getByPlaceholder('请输入新密码').fill(next)
@@ -31,7 +39,7 @@ test('来源 IP、登录、强制改密、首页告警与个人菜单', async ({
   await button(page, '保存').click()
   await expect(page.getByRole('heading', { name: '首页' })).toBeVisible()
   await expect(page.getByText('测试告警')).toBeVisible()
-  expect(data.calls.filter((c) => c.func === 'pwdEdit')).toHaveLength(1)
+  expect(data.calls.filter((c) => c.operation === 'changePassword')).toHaveLength(1)
   data.majorError = ''
   await page.reload()
   await expect(page.getByText('请直接选择左侧选单', { exact: false })).toBeVisible()
@@ -47,7 +55,7 @@ test('来源 IP、登录、强制改密、首页告警与个人菜单', async ({
     await input.fill(crypto.randomUUID())
   await button(page, '保存').click()
   await expect(page.getByPlaceholder('请输入新超级密码')).toHaveValue('')
-  expect(data.calls.filter((c) => c.func === 'supwEdit')).toHaveLength(1)
+  expect(data.calls.filter((c) => c.operation === 'changeSuperPassword')).toHaveLength(1)
 })
 
 test('网站前台开关与时区独立保存，多站没有站台参数时禁止写入', async ({ page }) => {
@@ -67,18 +75,16 @@ test('网站前台开关与时区独立保存，多站没有站台参数时禁�
   await page.getByText('关闭', { exact: true }).click()
   await button(page, '保存').first().click()
   await page.getByRole('dialog').getByRole('button', { name: '确定' }).click()
-  await expect.poll(() => data.front).toBe('1')
-  expect(data.calls.filter((c) => c.func === 'edit')).toHaveLength(0)
+  await expect.poll(() => data.front).toBe(true)
+  expect(data.calls.filter((c) => c.operation === 'updateSiteSettings')).toHaveLength(0)
   await page.locator('.page-form .el-select').click()
   await page.getByRole('option', { name: '越南时间' }).click()
   await button(page, '保存').last().click()
   await expect.poll(() => data.zone).toBe('4')
   await expect(page.locator('.page-form .el-select__wrapper')).toHaveClass(/is-disabled/)
-  expect(data.calls.find((c) => c.func === 'edit')).toEqual({
-    mod: 'sys',
-    app: 'sitesetting',
-    func: 'edit',
-    time_zone: '4',
+  expect(data.calls.find((c) => c.operation === 'updateSiteSettings')).toEqual({
+    operation: 'updateSiteSettings',
+    timeZone: '4',
   })
   data.sites = 2
   await page.reload()
@@ -106,10 +112,10 @@ test('唯讀帳號能檢視白名單及域名，沒有寫入操作', async ({ pa
   await expect(button(page, '检测全部域名')).toHaveCount(0)
   expect(
     data.calls
-      .filter((c) => c.app === 'ipset')
-      .map((c) => c.func)
+      .filter((c) => c.operation.toLowerCase().includes('ip'))
+      .map((c) => c.operation)
       .sort(),
-  ).toEqual(['list', 'switchstat'])
+  ).toEqual(['getIpStatus', 'listIps'])
 })
 
 test('IP 切换、筛选、取消选择、单笔新增与批次删除', async ({ page }) => {
@@ -130,16 +136,16 @@ test('IP 切换、筛选、取消选择、单笔新增与批次删除', async ({
   await expect(rows.first()).toContainText('203.0.113.29')
   await page.locator('.search-box .el-switch').click()
   await page.getByRole('dialog').getByRole('button', { name: '确定' }).click()
-  await expect.poll(() => data.enabled).toBe('0')
+  await expect.poll(() => data.enabled).toBe(false)
   await rows.first().locator('.el-switch').click()
-  await expect.poll(() => data.ips[0]?.open).toBe('0')
+  await expect.poll(() => data.ips[0]?.enabled).toBe(false)
   await rows.first().locator('.el-checkbox').click()
   await page.locator('.search-box .el-select').click()
   await page.getByRole('option', { name: '关闭' }).click()
   await button(page, '批次删除').click()
   await expect(page.getByText('请选择要删除的资料')).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  expect(data.calls.some((c) => c.func === 'multidel')).toBe(false)
+  expect(data.calls.some((c) => c.operation === 'removeIps')).toBe(false)
   await rows.first().locator('.el-checkbox').click()
   await rows.nth(1).locator('.el-checkbox').click()
   await button(page, '批次删除').click()
@@ -151,7 +157,7 @@ test('IP 切换、筛选、取消选择、单笔新增与批次删除', async ({
   await page.locator('#confirm-delete').fill('Delete')
   await button(page, '送出').click()
   await expect(dialog).toBeHidden()
-  expect(data.calls.find((c) => c.func === 'multidel')?.list).toEqual(['31', '1'])
+  expect(data.calls.find((c) => c.operation === 'removeIps')?.ids).toEqual(['31', '1'])
   await page.getByRole('tab', { name: '已删除列表' }).click()
   await expect(rows.first()).toContainText('203.0.113.29')
   await expect(rows).toHaveCount(5)
@@ -183,7 +189,9 @@ test('登入日志只显示登录帐号、IP 与时间、默认十笔、切换�
   await expect(rows.first()).toContainText('alex.chen')
   await page.locator('.btn-next').click()
   await expect(rows).toHaveCount(7)
-  expect(data.calls.filter((c) => c.func === 'log').map((c) => [c.page, c.rows])).toEqual([
+  expect(
+    data.calls.filter((c) => c.operation === 'listLoginLogs').map((c) => [c.page, c.pageSize]),
+  ).toEqual([
     [1, 10],
     [2, 10],
     [1, 25],
@@ -194,13 +202,13 @@ test('登入日志只显示登录帐号、IP 与时间、默认十笔、切换�
 test('机器人查询失败保留最后状态，停止更新与离开页面均取消轮询', async ({ page }) => {
   await page.clock.install()
   const data = await attachBackend(page)
-  const count = () => data.calls.filter((c) => c.func === 'status').length
+  const count = () => data.calls.filter((c) => c.operation === 'listRobots').length
   await page.goto('/robot_connect_status')
   await expect(page.getByText('通知机器人')).toBeVisible()
   await expect(page.locator('.el-pagination')).toHaveCount(0)
   await expect(page.locator('.search-box')).not.toContainText('最后更新')
   await shot(page, 'robots')
-  data.failOnce = 'admin.status'
+  data.failOnce = 'listRobots'
   await page.clock.fastForward(16000)
   await expect(page.getByText('资料未更新', { exact: false })).toBeVisible()
   await expect(page.getByText('通知机器人')).toBeVisible()

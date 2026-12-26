@@ -125,13 +125,7 @@ function remove() {
         @close="modal = null"
         @deleted="completed"
       />
-      <QrDialog
-        v-if="modal?.kind === 'qr'"
-        :account="modal.account"
-        :page="page"
-        :size="size"
-        @close="modal = null"
-      />
+      <QrDialog v-if="modal?.kind === 'qr'" @close="modal = null" />
     </template>
   </AppPage>
 </template>

@@ -39,7 +39,7 @@ async function submit() {
 }
 function remove() {
   if (!deleting.value) throw new Error('No deletion target')
-  return deleteGroup(deleting.value.id)
+  return deleteGroup(deleting.value.uuid)
 }
 function open({ name, uuid }: Group) {
   void router.push({ path: '/page_setup_content', query: { uuid, name } })

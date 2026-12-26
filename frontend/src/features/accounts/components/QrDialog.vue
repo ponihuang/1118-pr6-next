@@ -6,8 +6,7 @@ import { faQrcode } from '@fortawesome/free-solid-svg-icons'
 import { errorText } from '@/shared/api/client'
 import { getOwnQr } from '../api'
 import { bindingService } from '../binding'
-import type { Account } from '../model'
-const props = defineProps<{ account: Account; page: number; size: number }>()
+
 const emit = defineEmits<{ close: [] }>()
 const service = inject(bindingService, null)
 const source = ref('')
@@ -16,7 +15,7 @@ const controller = new AbortController()
 onMounted(async () => {
   if (service?.masked) return
   try {
-    const result = await getOwnQr(props.account, props.page, controller.signal, props.size)
+    const result = await getOwnQr(controller.signal)
     if (!controller.signal.aborted) source.value = result
   } catch (e) {
     if (!controller.signal.aborted) error.value = errorText(e)

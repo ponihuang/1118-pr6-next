@@ -33,7 +33,7 @@ function remove() {
 <template>
   <DeleteDialog
     v-if="target.kind !== 'create'"
-    :target="target.rows.map((row) => row.ip_address).join('、')"
+    :target="target.rows.map((row) => row.ip).join('、')"
     :count="target.kind === 'batch' ? target.rows.length : undefined"
     :remove="remove"
     @deleted="emit('saved')"

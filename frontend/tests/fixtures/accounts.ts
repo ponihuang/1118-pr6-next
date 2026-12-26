@@ -26,19 +26,19 @@ export function initialAccounts(): Wire[] {
       username,
       name,
       level: i < 2 ? ['9999', '999'][i] : i % 3 === 2 ? '99' : '0',
-      last_ip:
+      lastIp:
         i === 5 ? '' : ['192.0.2.', '198.51.100.', '203.0.113.'][i % 3] + String(12 + ((37 * i) % 216)),
-      last_date:
+      lastLoginAt:
         i === 5
           ? null
           : '2026-12-' +
             pad(24 - Math.floor(i / 5)) +
             ' ' +
             ['10:32', '10:18', '09:56', '09:41', '08:05'][i % 5],
-      edit_date: '2026-12-' + pad(23 - (i % 18)) + ' ' + ['16:25', '11:04', '08:30', '17:49'][i % 4],
-      is_disable: [4, 11, 16].includes(i) ? '1' : '0',
-      otp_disable: [3, 5, 9].includes(i) ? '1' : '0',
-      is_robot: [3, 9].includes(i) ? '1' : '0',
+      updatedAt: '2026-12-' + pad(23 - (i % 18)) + ' ' + ['16:25', '11:04', '08:30', '17:49'][i % 4],
+      active: ![4, 11, 16].includes(i),
+      otpEnabled: ![3, 5, 9].includes(i),
+      robot: [3, 9].includes(i),
     }
   })
 }
