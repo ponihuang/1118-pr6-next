@@ -128,7 +128,7 @@ form.append('JDATA', raw ? json : encodeURIComponent(json))
 
 切換系統使用同來源站內路徑，連結帶 `id=uuid`、`name=name`、`ename=english_name`。這三個是網址參數。帳號等級與選單權限分開判斷。時鐘目前使用 `zone` 作標籤，時間數字以瀏覽器本地時間格式化。
 
-來源　[路由守衛](../frontend/src/app/router.ts)、[工作階段](../frontend/src/app/session.ts)、[選單](../frontend/src/app/navigation.ts)、[時鐘](../frontend/src/app/ServerClock.vue)。
+來源　[路由守衛](../frontend/src/app/router.ts)、[工作階段](../frontend/src/app/session.ts)、[共用請求](../frontend/src/app/api.ts)、[選單](../frontend/src/app/navigation.ts)、[時鐘](../frontend/src/app/layouts/ServerClock.vue)。
 
 ## 登入
 
@@ -163,7 +163,7 @@ form.append('JDATA', raw ? json : encodeURIComponent(json))
 
 ## 域名管理
 
-`/domain_setup` · **待接 API** · [服務型別](../frontend/src/features/infrastructure/model.ts) · [欄位與操作](../frontend/src/features/infrastructure/DomainPage.vue) · [預覽實作](../frontend/tests/demo/services.ts)
+`/domain_setup` · **待接 API** · [服務型別](../frontend/src/features/domains/model.ts) · [欄位與操作](../frontend/src/features/domains/DomainPage.vue) · [預覽實作](../frontend/tests/demo/services.ts)
 
 主系統已定義以下 4 個前端方法，只有離線預覽注入模擬服務。正式入口尚無對應的 `app`、`func` 或 HTTP 欄位對照。下表使用前端欄位名稱，供後端確認。可選系統取自 `sidemenu.systemReadList`。
 
@@ -188,7 +188,7 @@ form.append('JDATA', raw ? json : encodeURIComponent(json))
 
 ## 帳號管理
 
-`/admin_setup` · [帳號 API](../frontend/src/features/accounts/api.ts) · [欄位轉換](../frontend/src/features/accounts/model.ts) · [新增與編輯](../frontend/src/features/accounts/AccountDialog.vue)
+`/admin_setup` · [帳號 API](../frontend/src/features/accounts/api.ts) · [欄位轉換](../frontend/src/features/accounts/model.ts) · [新增與編輯](../frontend/src/features/accounts/components/AccountDialog.vue)
 
 | 指令 | 額外參數範例 | 回傳與用途 |
 | --- | --- | --- |
@@ -217,7 +217,7 @@ form.append('JDATA', raw ? json : encodeURIComponent(json))
 
 ### 本人 OTP 圖片
 
-有寫入權限且帳號為本人時，前端可開啟 [OTP 視窗](../frontend/src/features/accounts/QrDialog.vue)。預覽服務會隱藏已綁定帳號的入口。正式入口尚未提供獨立的綁定狀態服務。
+有寫入權限且帳號為本人時，前端可開啟 [OTP 視窗](../frontend/src/features/accounts/components/QrDialog.vue)。預覽服務會隱藏已綁定帳號的入口。正式入口尚未提供獨立的綁定狀態服務。
 
 目前重讀 `admin.pageList`，以 `id` 與本人 `username` 比對，再接受同來源 HTTP(S) 圖片網址或 Base64 的 PNG、JPEG、GIF、WebP 圖片。關閉即清除。後端應避免回傳其他人的 QR 資料。現有請求只讀取圖片，沒有送出確認綁定或換發指令，無法據此判定重掃是否會讓舊綁定失效。
 
@@ -235,7 +235,7 @@ form.append('JDATA', raw ? json : encodeURIComponent(json))
 
 ## 群組權限
 
-`/page_setup_content` · [結構與驗證](../frontend/src/features/permissions/rules.ts) · [權限編輯](../frontend/src/features/permissions/usePermissionEditor.ts) · [成員視窗](../frontend/src/features/permissions/MemberDialog.vue)
+`/page_setup_content` · [結構與驗證](../frontend/src/features/permissions/schema.ts) · [權限規則](../frontend/src/features/permissions/model.ts) · [權限編輯](../frontend/src/features/permissions/composables/usePermissionEditor.ts) · [成員視窗](../frontend/src/features/permissions/components/MemberDialog.vue)
 
 網址範例為 `/page_setup_content?uuid=group-1&name=稽核組`。`uuid` 去除首尾空白後不可空，缺少時不呼叫 API。若網址缺 `name`，讀取時傳 `""`。後續成員更新優先使用後端回傳的群組名稱。
 
@@ -324,7 +324,7 @@ form.append('JDATA', raw ? json : encodeURIComponent(json))
 
 ## IP 白名單
 
-`/whiteip_list` · [白名單 API](../frontend/src/features/whitelist/api.ts) · [列表與總開關](../frontend/src/features/whitelist/WhitelistPage.vue) · [新增與刪除](../frontend/src/features/whitelist/IpDialog.vue)
+`/whiteip_list` · [白名單 API](../frontend/src/features/whitelist/api.ts) · [列表與總開關](../frontend/src/features/whitelist/WhitelistPage.vue) · [新增與刪除](../frontend/src/features/whitelist/components/IpDialog.vue)
 
 | 指令 | 額外參數範例 | 回傳與用途 |
 | --- | --- | --- |
@@ -358,7 +358,7 @@ form.append('JDATA', raw ? json : encodeURIComponent(json))
 
 ## 操作日誌
 
-`/operationLog` · [搜尋參數與回傳驗證](../frontend/src/features/monitoring/operationLog.ts) · [列表與日期元件](../frontend/src/features/monitoring/LogPage.vue)
+`/operationLog` · [搜尋參數](../frontend/src/features/monitoring/operationLog.ts) · [回傳驗證](../frontend/src/features/monitoring/schema.ts) · [列表](../frontend/src/features/monitoring/LogPage.vue) · [日期元件](../frontend/src/shared/ui/DateRangePicker.vue)
 
 **主系統專用，待聯測。** 依 PlayerTag 操作日誌的資料格式實作，固定送 `mod="sys"`。後端應在取數與計算總數時使用相同的主系統範圍。沒有子系統篩選、系統名稱欄或匯出請求。「系统编号」對應日誌紀錄 `id`。
 
@@ -380,7 +380,7 @@ form.append('JDATA', raw ? json : encodeURIComponent(json))
 | `limit` | number，`25` | 每頁筆數。 |
 | `offset` | number，`0` | 略過的筆數。按「搜寻」從零開始，換頁沿用上次送出的搜尋條件。 |
 
-功能頁代碼對應 [主系統選單](../frontend/src/app/navigation.ts) 的 `key`，即頁面索引中的選單路徑移除開頭 `/`。群組權限沿用 `page_setup`。登入、首頁及個人改密碼沒有獨立選單代碼。
+功能頁代碼對應 [主系統選單](../frontend/src/app/pages.ts) 的 `key`，即頁面索引中的選單路徑移除開頭 `/`。群組權限沿用 `page_setup`。登入、首頁及個人改密碼沒有獨立選單代碼。
 
 ### 同日搜尋範例
 
@@ -407,7 +407,7 @@ form.append('JDATA', raw ? json : encodeURIComponent(json))
 
 ### 操作日誌回應範例
 
-以下為同日搜尋在 [模擬 API](../frontend/tests/fixture.ts) 的回應。範例中的 `mod` 與 `menu_id` 是模擬資料附加欄位，前端讀取列表時不要求這兩欄，也不顯示系統欄。
+以下為同日搜尋在 [模擬 API](../frontend/tests/fixtures/index.ts) 的回應。範例中的 `mod` 與 `menu_id` 是模擬資料附加欄位，前端讀取列表時不要求這兩欄，也不顯示系統欄。
 
 ```json
 {
