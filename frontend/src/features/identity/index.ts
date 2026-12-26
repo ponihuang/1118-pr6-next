@@ -1,16 +1,21 @@
-import type { RouteRecordRaw } from 'vue-router'
-export const identityRoutes: RouteRecordRaw[] = [
-  { path: '/login', name: 'login', component: () => import('./LoginPage.vue'), meta: { title: '登录' } },
-  { path: '/', component: () => import('./DashboardPage.vue'), meta: { title: '首页', personal: true } },
+import type { FeaturePage } from '@/shared/feature'
+
+export const pages = [
+  { kind: 'login', path: '/login', title: '登录', component: () => import('./LoginPage.vue') },
+  { kind: 'personal', path: '/', title: '首页', component: () => import('./DashboardPage.vue') },
   {
+    kind: 'personal',
     path: '/change_password',
+    title: '修改密码',
     component: () => import('./PasswordPage.vue'),
-    meta: { title: '修改密码', context: 'password', personal: true },
+    props: ({ forced }) => ({ forced }),
   },
   {
-    path: '/modify_super_password',
+    kind: 'menu',
+    key: 'modify_super_password',
+    order: 40,
+    title: '超级密码',
     component: () => import('./PasswordPage.vue'),
-    props: { superMode: true },
-    meta: { title: '超级密码', menu: 'modify_super_password' },
+    props: () => ({ superMode: true }),
   },
-]
+] satisfies FeaturePage[]

@@ -1,8 +1,11 @@
-import type { RouteRecordRaw } from 'vue-router'
-export const siteSettingsRoutes: RouteRecordRaw[] = [
+import type { FeaturePage } from '@/shared/feature'
+
+export const pages = [
   {
-    path: '/param_setup',
+    kind: 'menu',
+    key: 'param_setup',
+    order: 50,
+    title: '网站设置',
     component: () => import('./SiteSettings.vue'),
-    meta: { title: '网站设置', menu: 'param_setup' },
   },
-]
+] satisfies FeaturePage[]

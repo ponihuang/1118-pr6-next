@@ -1,6 +1,5 @@
-import { z } from 'zod'
+import { commands, operationResult } from './schema'
 import { request, decode } from '@/shared/api/client'
-import { identifier } from '@/shared/api/page'
 
 export const actions = {
   '1': { label: '新增', style: 'add' },
@@ -29,46 +28,15 @@ export function operationParams({ dates, operator, ip, menu, action }: Operation
 }
 type Params = ReturnType<typeof operationParams>
 
-const value = z
-  .union([z.string(), z.number(), z.boolean()])
-  .nullish()
-  .transform((v) => String(v ?? ''))
-const remark = z.array(value).transform(([label, before, after, kind]) => {
-  const hidden = /密码|密碼|密[钥鑰]|验证码|驗證碼|password|pasw|secret|token|robotkey|qrcode/i.test(
-    label ?? '',
-  )
-  return { label, before: hidden ? '******' : before, after: hidden ? '******' : after, kind }
-})
-const operation = z.object({
-  id: identifier,
-  create_date: z.string(),
-  create_name: z.string(),
-  ip: z.string().nullish(),
-  menu: z.string(),
-  action: z.coerce.string().pipe(z.enum(['1', '2', '3'])),
-  remark: z
-    .array(remark)
-    .nullish()
-    .transform((items) => items ?? []),
-})
-const response = z.object({
-  total: z
-    .union([z.number(), z.string().regex(/^\d+$/)])
-    .transform(Number)
-    .pipe(z.number().int().nonnegative()),
-  list: z.array(operation),
-})
-
 // 共用請求層固定使用主系統 sys，畫面不接受子系統 mod。
 export async function operationPage(params: Params, page: number, signal: AbortSignal, size: number) {
   const result = await request(
+    commands.operations,
     {
-      app: 'action_log',
-      func: 'list',
       list: { ...params, authority: 2, limit: size, offset: (page - 1) * size },
     },
     signal,
   )
-  const { list, total } = decode(response, result)
+  const { list, total } = decode(operationResult, result)
   return { rows: list, total }
 }

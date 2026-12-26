@@ -3,7 +3,7 @@ export { readCookie, goToLogin, writeCookie } from '@/shared/api/browser'
 import axios from 'axios'
 import { z } from 'zod'
 
-type Command = { app: string; func: string; [key: string]: unknown }
+import type { Command, Fields } from './command'
 const resultSchema = z.object({
   result: z.union([z.string(), z.number()]).transform(String),
   data: z.unknown().optional(),
@@ -20,18 +20,27 @@ function isConnectionCheck(command: Command) {
 }
 
 // PR6 的路由驗證用原始 JSON，其餘操作會先做一次 URI 編碼。
-export function encodeRequest(command: Command, token: string) {
-  const json = JSON.stringify({ token, data: { ...command, mod: 'sys' } })
+export function encodeRequest<C extends Command>(command: C, fields: NoInfer<Fields<C>>, token: string) {
+  const parsed = command.input.safeParse(fields)
+  if (!parsed.success) throw new ApiError('请求参数格式异常')
+  const json = JSON.stringify({
+    token,
+    data: { ...parsed.data, mod: 'sys', app: command.app, func: command.func },
+  })
   const form = new FormData()
   form.append('JDATA', isConnectionCheck(command) ? json : encodeURIComponent(json))
   return form
 }
 
-export async function request(command: Command, signal?: AbortSignal): Promise<unknown> {
+export async function request<C extends Command>(
+  command: C,
+  fields: NoInfer<Fields<C>>,
+  signal?: AbortSignal,
+): Promise<unknown> {
   const endpoint = import.meta.env.VITE_API_URL?.trim()
   if (!endpoint) throw new ApiError('尚未配置 VITE_API_URL，请先设置后台接口地址。')
   const signingIn = command.app === 'login' && (command.func === 'login' || command.func === 'ip')
-  const form = encodeRequest(command, signingIn ? '' : readCookie('token'))
+  const form = encodeRequest(command, fields, signingIn ? '' : readCookie('token'))
   let body: unknown
   try {
     const response = await axios.post<unknown>(endpoint, form, { timeout: 20000, signal })

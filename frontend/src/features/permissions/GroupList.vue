@@ -1,16 +1,19 @@
 <script setup lang="ts">
+import FormDialog from '@/shared/ui/FormDialog.vue'
+import AppTable from '@/shared/ui/AppTable.vue'
+import AppPage from '@/shared/ui/AppPage.vue'
 import { ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElButton, ElCard, ElDialog, ElInput, ElTooltip } from 'element-plus'
+import { ElButton, ElCard, ElInput, ElTooltip } from 'element-plus'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faPenToSquare, faTrashCan, faEye, faCircleInfo } from '@fortawesome/free-solid-svg-icons'
-import { usePagedList } from '@/shared/usePagedList'
-import { useSave } from '@/shared/useSave'
+import { usePagedList } from '@/shared/composables/usePagedList'
+import { useSave } from '@/shared/composables/useSave'
 import ListPager from '@/shared/ui/ListPager.vue'
 import LoadError from '@/shared/ui/LoadError.vue'
 import DeleteDialog from '@/shared/ui/DeleteDialog.vue'
 import { getGroups, createGroup, deleteGroup } from './api'
-import type { Group } from './rules'
+import type { Group } from './schema'
 
 defineProps<{ writable: boolean }>()
 const router = useRouter()
@@ -47,28 +50,23 @@ function deleted() {
 }
 </script>
 <template>
-  <h2>权限管理</h2>
-  <ElCard>
-    <div class="tools" v-if="writable">
-      <ElButton class="pr6-button add" :disabled="loading" @click="start">新增</ElButton>
-      <ElTooltip content="请设置管理员可以浏览的权限" placement="top">
-        <FontAwesomeIcon :icon="faCircleInfo" tabindex="0" aria-label="权限说明" />
-      </ElTooltip>
-    </div>
-    <LoadError v-if="error" :message="error" @retry="refresh()" />
-    <template v-else>
-      <table class="page-table groups" :aria-busy="loading">
-        <thead>
-          <tr>
-            <th>群组名称</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-if="loading || !rows.length">
-            <td colspan="2">{{ loading ? '资料读取中…' : '查无资料' }}</td>
-          </tr>
-          <tr v-else v-for="group in rows" :key="group.uuid">
+  <AppPage>
+    <ElCard>
+      <div class="tools" v-if="writable">
+        <ElButton class="pr6-button add" :disabled="loading" @click="start">新增</ElButton>
+        <ElTooltip content="请设置管理员可以浏览的权限" placement="top">
+          <FontAwesomeIcon :icon="faCircleInfo" tabindex="0" aria-label="权限说明" />
+        </ElTooltip>
+      </div>
+      <LoadError v-if="error" :message="error" @retry="refresh()" />
+      <template v-else>
+        <AppTable
+          class="groups"
+          :headers="['群组名称', '操作']"
+          :empty="!rows.length"
+          :loading="loading"
+        >
+          <tr v-for="group in rows" :key="group.uuid">
             <td>{{ group.name }}</td>
             <td class="actions">
               <button
@@ -88,48 +86,31 @@ function deleted() {
               </button>
             </td>
           </tr>
-        </tbody>
-      </table>
-      <ListPager :size="size" :total="total" :page="page" :loading="loading" @change="refresh" />
-    </template>
-  </ElCard>
-  <ElDialog
-    v-if="writable"
-    v-model="creating"
-    class="form-dialog"
-    title="新增"
-    align-center
-    draggable
-    width="600px"
-    destroy-on-close
-    :close-on-click-modal="false"
-    :show-close="!saving"
-    :close-on-press-escape="!saving"
-  >
-    <form @submit.prevent="submit">
-      <table class="form-table">
-        <tbody>
-          <tr>
-            <td><label for="group-name">群组名称</label></td>
-            <td>
-              <ElInput v-model="name" id="group-name" :disabled="saving" placeholder="请输入群组名称" />
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p class="form-error" role="alert" v-if="createError">{{ createError }}</p>
-      <div class="submit-line">
-        <ElButton class="pr6-button" type="primary" native-type="submit" :loading="saving">
-          送出
-        </ElButton>
-      </div>
-    </form>
-  </ElDialog>
-  <DeleteDialog
-    v-if="writable && deleting"
-    :target="'群组「' + deleting.name + '」'"
-    :remove="remove"
-    @close="deleting = null"
-    @deleted="deleted"
-  />
+        </AppTable>
+        <ListPager :size="size" :total="total" :page="page" :loading="loading" @change="refresh" />
+      </template>
+    </ElCard>
+    <FormDialog
+      v-if="writable && creating"
+      title="新增"
+      :error="createError"
+      @close="creating = false"
+      :saving="saving"
+      @submit="submit"
+    >
+      <tr>
+        <td><label for="group-name">群组名称</label></td>
+        <td>
+          <ElInput v-model="name" id="group-name" :disabled="saving" placeholder="请输入群组名称" />
+        </td>
+      </tr>
+    </FormDialog>
+    <DeleteDialog
+      v-if="writable && deleting"
+      :target="'群组「' + deleting.name + '」'"
+      :remove="remove"
+      @close="deleting = null"
+      @deleted="deleted"
+    />
+  </AppPage>
 </template>

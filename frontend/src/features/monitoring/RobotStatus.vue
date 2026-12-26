@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import StatusBadge from '@/shared/ui/StatusBadge.vue'
+import AppTable from '@/shared/ui/AppTable.vue'
+import AppPage from '@/shared/ui/AppPage.vue'
 import { ref, watch, onScopeDispose } from 'vue'
 import { ElCard, ElOption, ElSelect } from 'element-plus'
-import { useResource } from '@/shared/useResource'
+import { useResource } from '@/shared/composables/useResource'
 import LoadError from '@/shared/ui/LoadError.vue'
 import { robots } from './api'
 defineProps<{ writable: boolean }>()
@@ -22,57 +25,39 @@ watch(
 onScopeDispose(() => window.clearInterval(timer))
 </script>
 <template>
-  <h2>机器人状态</h2>
-  <ElCard>
-    <div class="search-box legacy-tools">
-      <div class="search-group push-end">
-        更新频率
-        <ElSelect v-model="interval" aria-label="更新频率">
-          <ElOption
-            v-for="n in [0, 15, 30, 60, 120]"
-            :key="n"
-            :value="n"
-            :label="n ? n + '秒更新' : '停止更新'"
-          />
-        </ElSelect>
+  <AppPage>
+    <ElCard>
+      <div class="search-box legacy-tools">
+        <div class="search-group push-end">
+          更新频率
+          <ElSelect v-model="interval" aria-label="更新频率">
+            <ElOption
+              v-for="n in [0, 15, 30, 60, 120]"
+              :key="n"
+              :value="n"
+              :label="n ? n + '秒更新' : '停止更新'"
+            />
+          </ElSelect>
+        </div>
       </div>
-    </div>
-    <LoadError v-if="error" :message="'资料未更新，' + error" @retry="refresh" />
-    <table class="page-table" :aria-busy="loading">
-      <thead>
-        <tr>
-          <th>管理员帐号</th>
-          <th>昵称</th>
-          <th>连线状态</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-if="!data?.length">
-          <td colspan="3">{{ loading ? '资料读取中…' : error ? '资料未更新' : '查无资料' }}</td>
-        </tr>
+      <LoadError v-if="error" :message="'资料未更新，' + error" @retry="refresh" />
+      <AppTable
+        :headers="['管理员帐号', '昵称', '连线状态']"
+        :empty="!data?.length"
+        :loading="loading"
+        keep-rows
+        :empty-text="error ? '资料未更新' : '查无资料'"
+      >
         <tr v-for="row in data" :key="row.username">
           <td>{{ row.username }}</td>
           <td>{{ row.name }}</td>
           <td>
-            <span class="robot-status" :class="row.status === '1' ? 'ok' : 'bad'">
+            <StatusBadge :tone="row.status === '1' ? 'ok' : 'bad'">
               {{ row.status === '1' ? '连线中' : '离线' }}
-            </span>
+            </StatusBadge>
           </td>
         </tr>
-      </tbody>
-    </table>
-  </ElCard>
+      </AppTable>
+    </ElCard>
+  </AppPage>
 </template>
-<style scoped>
-.robot-status {
-  border-radius: 4px;
-  padding: 3.5px 4px 4px;
-  white-space: nowrap;
-}
-.ok {
-  background: #209e91;
-}
-.bad {
-  background: #e85656;
-}
-</style>

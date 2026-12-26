@@ -1,7 +1,10 @@
+import { checkSession, endSession, getNavigation } from './api'
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
-import { errorText, readCookie, request, writeCookie } from '@/shared/api/client'
-import { getNavigation, menus, type Access, type System } from './navigation'
+import { errorText, readCookie, writeCookie } from '@/shared/api/client'
+import { menus } from './pages'
+import type { Access } from './navigation'
+import type { System } from './schema'
 
 export const useSession = defineStore('session', () => {
   const access = shallowRef<Record<string, Access>>({})
@@ -21,7 +24,7 @@ export const useSession = defineStore('session', () => {
     controller = new AbortController()
     const { signal } = controller
     try {
-      await request({ app: 'login', func: 'connect' }, signal)
+      await checkSession(signal)
       const status = readCookie('pr6_password_change') === 'required'
       const nav = status ? { systems: [], access: {} } : await getNavigation(signal)
       if (signal.aborted) return false
@@ -42,7 +45,7 @@ export const useSession = defineStore('session', () => {
     return true
   }
   async function logout() {
-    await request({ app: 'login', func: 'logout' })
+    await endSession()
     controller?.abort()
     for (const key of ['token', 'username', 'level', 'pr6_password_change', 'userip']) {
       writeCookie(key, null)

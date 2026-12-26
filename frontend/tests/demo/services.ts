@@ -1,6 +1,6 @@
-import type { Infrastructure, Domain } from '@/features/infrastructure'
+import type { DomainService, Domain } from '@/features/domains'
 
-export function createInfrastructure(): Infrastructure {
+export function createDomainService(): DomainService {
   const rows: Domain[] = [
     {
       id: '1',

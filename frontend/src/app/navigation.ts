@@ -1,35 +1,8 @@
-import { z } from 'zod'
-import { decode, ApiError, request } from '@/shared/api/client'
-import { identifier } from '@/shared/api/page'
+import { decode, ApiError } from '@/shared/api/client'
+import { menuSchema, type System } from './schema'
+import { menus } from './pages'
 
-const systemSchema = z.object({
-  uuid: identifier,
-  name: z.string(),
-  english_name: z.string().nullish(),
-  index_url: z.string().nullish(),
-})
-const nodeSchema = z.object({ url: z.string(), level: z.unknown().optional() })
-const menuSchema = z.object({
-  sidebar: z.array(
-    z.object({
-      children: z.array(nodeSchema).nullish(),
-    }),
-  ),
-})
-export type System = z.infer<typeof systemSchema>
 export type Access = 'hidden' | 'read' | 'write'
-export const menus = [
-  { key: 'domain_setup', label: '域名管理' },
-  { key: 'admin_setup', label: '帐号管理' },
-  { key: 'page_setup', label: '权限管理' },
-  { key: 'modify_super_password', label: '超级密码' },
-  { key: 'param_setup', label: '网站设置' },
-  { key: 'whiteip_list', label: 'IP白名单' },
-  { key: 'login_info', label: '登录日志' },
-  { key: 'operationLog', label: '操作日志' },
-  { key: 'robot_connect_status', label: '机器人状态' },
-] as const
-
 export function accessByPath(input: unknown) {
   const { sidebar } = decode(menuSchema, input)
   const result: Record<string, Access> = {}
@@ -70,15 +43,4 @@ export function systemUrl(system: System) {
   target.searchParams.set('name', system.name)
   target.searchParams.set('ename', system.english_name ?? '')
   return target.href
-}
-
-export async function getNavigation(signal: AbortSignal) {
-  const data = await request({ app: 'sidemenu', func: 'systemReadList' }, signal)
-  const systems = decode(z.array(systemSchema), data)
-  const current = activeSystem(systems, import.meta.env.VITE_SYSTEM_UUID)
-  const menu = await request(
-    { app: 'sidemenu', func: 'systemReadOne', uuid: current.uuid, name: current.name },
-    signal,
-  )
-  return { systems, access: accessByPath(menu) }
 }

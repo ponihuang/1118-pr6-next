@@ -1,10 +1,13 @@
-import type { RouteRecordRaw } from 'vue-router'
-
+import type { FeaturePage } from '@/shared/feature'
 export { bindingService } from './binding'
-export const accountRoutes: RouteRecordRaw[] = [
+
+export const pages = [
   {
-    path: '/admin_setup',
+    kind: 'menu',
+    key: 'admin_setup',
+    order: 20,
+    title: '帐号管理',
     component: () => import('./AccountList.vue'),
-    meta: { title: '帐号管理', context: 'account', menu: 'admin_setup' },
+    props: ({ username, operatorLevel }) => ({ username, operatorLevel }),
   },
-]
+] satisfies FeaturePage[]

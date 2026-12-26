@@ -1,5 +1,6 @@
 import { it, expect } from 'vitest'
-import { accountRow, canEdit, editFields, newFields, ownQrSource } from './model'
+import { accountRow } from './schema'
+import { canEdit, editFields, newFields, ownQrSource } from './model'
 
 const wire = {
   id: 12,

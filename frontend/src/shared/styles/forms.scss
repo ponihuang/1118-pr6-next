@@ -141,20 +141,6 @@
 .el-card .form-dialog .form-error {
   color: #aa2323;
 }
-.status-label {
-  display: inline-block;
-  padding: 4px 9px;
-  border-radius: 3px;
-  font-size: 13px;
-  background: #365464;
-  color: #fff;
-  &.ok {
-    background: #167866;
-  }
-  &.bad {
-    background: #ae4246;
-  }
-}
 .page-table.data {
   min-width: 590px;
   th {

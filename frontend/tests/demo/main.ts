@@ -1,9 +1,9 @@
 import axios from 'axios'
 import { bindingService } from '@/features/accounts'
 import { createAdminApp } from '@/app/create'
-import { infrastructure } from '@/features/infrastructure'
-import { createFixture } from '../fixture'
-import { createInfrastructure } from './services'
+import { domainService } from '@/features/domains'
+import { createFixture } from '../fixtures'
+import { createDomainService } from './services'
 
 const fixture = createFixture()
 axios.defaults.adapter = async (config) => {
@@ -13,7 +13,7 @@ axios.defaults.adapter = async (config) => {
   return { data, status: 200, statusText: 'OK', headers: {}, config }
 }
 const app = createAdminApp()
-app.provide(infrastructure, createInfrastructure())
+app.provide(domainService, createDomainService())
 const bound = new Set(['mia.lin', 'kevin.wu', 'audit_bot', 'yuki.hsu'])
 app.provide(bindingService, {
   masked: true,
